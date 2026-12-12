@@ -26,7 +26,7 @@ export class AuthManager {
         await this.refreshTokenIfNeeded(this.authClient);
         return this.authClient;
       } catch (error) {
-        console.log('Cached auth client invalid, creating new one...');
+        console.error('Cached auth client invalid, creating new one...');
         this.authClient = null;
       }
     }
@@ -60,7 +60,7 @@ export class AuthManager {
       return this.authClient;
     } catch (error) {
       // If no token exists or loading fails, trigger authentication
-      console.log('No valid token found, initiating authentication flow...');
+      console.error('No valid token found, initiating authentication flow...');
       this.authClient = null;
       return await this.authenticate();
     }
@@ -78,7 +78,7 @@ export class AuthManager {
         );
       }
 
-      console.log('Auth manager CREDENTIALS_PATH', this.CREDENTIALS_PATH);
+      console.error('Auth manager CREDENTIALS_PATH', this.CREDENTIALS_PATH);
 
       // Trigger OAuth flow using local-auth
       const client = await authenticate({
@@ -90,7 +90,7 @@ export class AuthManager {
       if (client.credentials) {
         this.authClient = client as unknown as OAuth2Client;
         await this.saveToken(this.authClient);
-        console.log('Authentication successful! Tokens saved.');
+        console.error('Authentication successful! Tokens saved.');
       }
 
       return this.authClient || (client as unknown as OAuth2Client);
@@ -110,7 +110,7 @@ export class AuthManager {
       const fiveMinutesFromNow = now + (5 * 60 * 1000);
 
       if (!expiryDate || expiryDate <= fiveMinutesFromNow) {
-        console.log('Token expired or expiring soon, refreshing...');
+        console.error('Token expired or expiring soon, refreshing...');
         
         // Ensure we have a refresh token
         if (!auth.credentials.refresh_token) {
@@ -124,7 +124,7 @@ export class AuthManager {
         // Update stored token with new access token
         await this.updateStoredToken(auth);
         
-        console.log('Token refreshed successfully');
+        console.error('Token refreshed successfully');
       }
     } catch (error) {
       console.error('Token refresh failed:', error);
@@ -184,7 +184,7 @@ export class AuthManager {
       // Remove stored token file
       try {
         await fs.unlink(this.TOKEN_PATH);
-        console.log('Token revoked and removed successfully');
+        console.error('Token revoked and removed successfully');
       } catch (error) {
         console.warn('Failed to remove token file:', error);
       }
