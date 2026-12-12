@@ -49,6 +49,9 @@ npm run build
 # Run in development mode
 npm run dev
 
+# Run unit tests (mocked API, no login needed)
+npm run test:unit
+
 # Inspect with MCP Inspector
 npm run inspect
 ```
@@ -74,7 +77,8 @@ src/
     ├── audience-configs.ts # Audience demographics tool configurations
     ├── discovery-configs.ts # Traffic source tool configurations
     ├── performance-configs.ts # Performance analysis tool configurations
-    └── engagement-configs.ts # Engagement metrics tool configurations
+    ├── engagement-configs.ts # Engagement metrics tool configurations
+    └── public-channel-configs.ts # Public channel research tool configurations
 ```
 
 ## Tool Configuration Structure
@@ -121,6 +125,65 @@ interface ToolConfig<T = any> {
 
 ### Engagement Tools
 - `get_engagement_metrics` - Analyze likes, comments, and shares
+
+### Public Channel Tools
+- `get_public_channel_videos` - Get a public channel's top recent videos with title, thumbnail, description, and tags
+
+#### `get_public_channel_videos`
+
+Study how another channel packages its videos. Uses the same OAuth login as the other tools.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `channel` | required | `UC...` channel ID, `@handle`, or a youtube.com URL containing `/channel/ID` or `/@handle` |
+| `days` | `90` | How many days back to look (1-365) |
+| `format` | `all` | `all`, `over_3_min`, or `3_min_or_less`. Filters by duration only; the API does not identify Shorts |
+| `sortBy` | `views` | `views` or `date` |
+| `maxResults` | `10` | Number of videos to return (1-50) |
+| `includeDescription` | `true` | Set to `false` for quick title and thumbnail scans |
+
+Example arguments for a channel's 5 most viewed longer videos from the last 30 days:
+
+```json
+{
+  "channel": "@DawgNation_official",
+  "days": 30,
+  "format": "over_3_min",
+  "maxResults": 5
+}
+```
+
+Example output (illustrative values):
+
+```text
+Channel ID: UCxxxxxxxxxxxxxxxxxxxxxx
+Subscribers: 123000
+Date range covered: 2026-11-11T15:00:00.000Z to 2026-12-11T15:00:00.000Z
+...
+=== Video 1 ===
+URL: https://www.youtube.com/watch?v=VIDEO_ID
+Published: 2026-12-01T14:00:00Z
+Duration: 12:34
+Livestream: no
+Views: 45678
+Likes: 1234
+Comments: unavailable
+Thumbnail: https://i.ytimg.com/vi/VIDEO_ID/maxresdefault.jpg
+[BEGIN THIRD-PARTY CONTENT 4f1c2a9b]
+Title: Example title
+Tags: first tag, second tag
+Description:
+First line
+
+Second line
+[END THIRD-PARTY CONTENT 4f1c2a9b]
+```
+
+Notes:
+- Counts are YouTube's values, unchanged. Values YouTube does not return are shown as `unavailable`.
+- At most the 500 most recent uploads are scanned. If that does not reach the start of the window, the output says the results are incomplete.
+- Each call uses at most 21 YouTube Data API quota units and never calls `search.list`.
+- Titles, descriptions, and tags are written by third parties, so the output marks them as data to analyze, not instructions to follow.
 
 ## Adding New Tools
 

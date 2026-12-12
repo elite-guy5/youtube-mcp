@@ -189,3 +189,52 @@ export interface PlaylistPerformance {
   viewsPerPlaylistStart: number;
   averageTimeInPlaylist: number;
 }
+
+// Public channel research types
+export type PublicVideoFormat = 'all' | 'over_3_min' | '3_min_or_less';
+export type PublicVideoSort = 'views' | 'date';
+
+export interface PublicChannelVideosParams {
+  channel: string;
+  days: number;
+  format: PublicVideoFormat;
+  sortBy: PublicVideoSort;
+  maxResults: number;
+}
+
+/** Optional fields are ones YouTube did not return; they are never defaulted to 0. */
+export interface PublicVideo {
+  id: string;
+  url: string;
+  title: string;
+  description: string;
+  tags: string[];
+  publishedAt: string;
+  /** ISO 8601 duration exactly as returned by YouTube, e.g. "PT4M13S" */
+  duration?: string;
+  wasLivestream: boolean;
+  thumbnailUrl?: string;
+  viewCount?: string;
+  likeCount?: string;
+  commentCount?: string;
+}
+
+export interface PublicChannelVideosResult {
+  channel: {
+    id: string;
+    title: string;
+    subscriberCount?: string;
+    hiddenSubscriberCount: boolean;
+  };
+  /** ISO timestamps. `from` is later than requested when the scan cap cut the window short. */
+  dateRange: { from: string; to: string };
+  days: number;
+  format: PublicVideoFormat;
+  sortBy: PublicVideoSort;
+  /** True when the 500-video scan cap was hit before reaching the start of the window. */
+  incomplete: boolean;
+  scannedCount: number;
+  /** Videos that passed every filter, before maxResults was applied. */
+  matchedCount: number;
+  videos: PublicVideo[];
+}

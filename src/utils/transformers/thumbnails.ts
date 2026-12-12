@@ -38,6 +38,14 @@ export function transformSearchThumbnails(thumbnails: any): Thumbnails {
   return transformThumbnails(thumbnails, false);
 }
 
+export function selectLargestThumbnailUrl(thumbnails: any): string | undefined {
+  for (const size of ['maxres', 'standard', 'high', 'medium', 'default']) {
+    const url = thumbnails?.[size]?.url;
+    if (url) return url;
+  }
+  return undefined;
+}
+
 export function transformRegionRestriction(restriction: any): RegionRestriction | undefined {
   if (!restriction) return undefined;
   return {
