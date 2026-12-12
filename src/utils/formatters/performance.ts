@@ -3,6 +3,13 @@ import { ParsedAnalytics } from '../transformers/analytics.js';
 
 export const NO_RETENTION_DATA = "No retention data available for the specified video and period.";
 
+/**
+ * Points of retention lost in the first 15% of a video before it is flagged.
+ * Long videos normally lose a lot of viewers early, so this is set above the
+ * typical drop for them. Shorts drop far less and rarely reach it.
+ */
+const EARLY_DROP_THRESHOLD = 60;
+
 export interface DropOffPoint {
   timePercent: number;
   dropAmount: number;
@@ -55,10 +62,10 @@ export function findCriticalMoments(retentionData: RetentionPoint[]): CriticalMo
   // timePercent is a share of the video's length, not seconds
   // Hook problem detection
   const firstFifteenPercent = retentionData.find(point => point.timePercent >= 15);
-  if (firstFifteenPercent && (firstRetention - firstFifteenPercent.retentionPercent) > 20) {
+  if (firstFifteenPercent && (firstRetention - firstFifteenPercent.retentionPercent) >= EARLY_DROP_THRESHOLD) {
     moments.push({
       type: 'hook_problem',
-      description: 'Major drop in the first 15% of the video',
+      description: `Retention falls ${EARLY_DROP_THRESHOLD} points or more in the first 15% of the video`,
       timeRange: '0-15% of video'
     });
   }
