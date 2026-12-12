@@ -6,7 +6,7 @@
 
 ### Purpose
 
-> Local stdio MCP server that exposes YouTube Data API v3 and YouTube Analytics API v2 data (channel, health, audience, discovery, retention, engagement) as MCP tools and prompts, authenticated with the channel owner's own Google OAuth credentials.
+> Local stdio MCP server that exposes YouTube Data API v3 and YouTube Analytics API v2 data (channel, health, audience, discovery, retention, engagement, public channel research) as MCP tools and prompts, authenticated with the channel owner's own Google OAuth credentials.
 
 ### Language / Framework
 
@@ -14,7 +14,7 @@
 
 ### Key Entry Points
 
-> `src/index.ts` (server bootstrap and tool/prompt registration), `src/tool-configs.ts` (tool aggregator), `src/prompt-configs.ts` (MCP prompts), `src/types.ts` (`ToolConfig`, `ToolContext`, `ToolResult`), `src/youtube/youtube-client.ts` (all Google API calls), `src/auth/auth-manager.ts` (OAuth), `src/youtube/tools/*-configs.ts` (tool definitions), `build/index.js` (compiled `bin`)
+> `src/index.ts` (server bootstrap and tool/prompt registration), `src/tool-configs.ts` (tool aggregator), `src/prompt-configs.ts` (MCP prompts), `src/types.ts` (`ToolConfig`, `ToolContext`, `ToolResult`), `src/youtube/youtube-client.ts` (all Google API calls), `src/auth/auth-manager.ts` (OAuth), `src/youtube/tools/*-configs.ts` (tool definitions), `tests/*.test.ts` (unit tests), `build/index.js` (compiled `bin`)
 
 ---
 
@@ -23,12 +23,12 @@
 | Task | Command |
 |------|---------|
 | **Build** | `npm run build` (`tsc` into `build/`, then `chmod 755 build/index.js`) |
-| **Test** | `npm run build && ./test_all_tools.sh` (live smoke test, see Testing). `npm test` does the same and then opens the MCP Inspector, which blocks |
+| **Test** | `npm run test:unit` (mocked API, no login needed). Live smoke test: `npm run build && ./test_all_tools.sh` (see Testing). `npm test` runs the live smoke test and then opens the MCP Inspector, which blocks |
 | **Format** | None configured (no Prettier or other formatter) |
 | **Lint / Typecheck** | `npx tsc --noEmit` (no linter configured) |
 | **Run** | `npm run dev` (`tsx src/index.ts`, stdio, no host/port). `npm run inspect` opens the MCP Inspector UI against the dev server. Run from the repo root (see Coding Style & Architecture) |
 
-> **Known issue (2026-11-19):** `tsc` reports TS2353 at `src/index.ts:14`: `capabilities` is not a valid property in the `McpServer` constructor's first argument in the installed SDK version. `tsc` still writes `build/`, but `npm run build` exits non-zero and skips the `chmod`. Treat this error as pre-existing when you check for new type errors.
+> Install dependencies with `npm ci`. The type check and build are expected to pass with no errors. No CI workflow runs the build or tests, so run them locally.
 
 ### Required Verification Flow
 
@@ -51,9 +51,19 @@ verify with the best available command.
 
 ### Testing
 
-> No unit-test framework and no coverage. Tests are shell smoke scripts in the repo root (`test_all_tools.sh`, `test_health_tools.sh`, `test_video_tools.sh`). Each pipes a JSON-RPC `tools/call` message into `node build/index.js` and greps the output for `"result"`.
+> **Unit tests** live in `tests/*.test.ts` and use Node's built-in `node:test` and `node:assert/strict`, run through `tsx`. They run against `src/`, so no build is needed. There is no coverage tooling.
 >
-> - The scripts call the real Google APIs. They need a valid `src/auth/token.json` and use hardcoded 2025 date ranges.
+> - Single file: `node --import tsx --test tests/public-channel-videos.test.ts`
+> - Single test: `node --import tsx --test --test-name-pattern="thumbnail falls back" tests/public-channel-videos.test.ts`
+> - To mock Google, follow `fakeYouTube` in `tests/public-channel-videos.test.ts`: it replaces `request` on an `OAuth2Client`, so the real `googleapis` client and `YouTubeClient` code still run.
+> - To test a tool without Google, call its handler from `allTools` with a stub client, as `runTool` does in `tests/analytics-tools.test.ts`.
+> - `get_public_channel_videos` has full coverage. `tests/analytics-tools.test.ts` covers regressions in the demographics, geographic, retention, weekday, and token-logging code. Other tools have no unit tests.
+> - `tsconfig.json` includes only `src/`, so `npx tsc --noEmit` does not type-check `tests/`.
+>
+> **Live smoke scripts** are in the repo root (`test_all_tools.sh`, `test_health_tools.sh`, `test_video_tools.sh`). Each pipes a JSON-RPC `tools/call` message into `node build/index.js` and checks the output for `"result"` without `"isError":true`.
+>
+> - Tool errors come back inside `"result"` with `"isError":true`; the scripts report those as FAILED. SUCCESS does not mean the numbers are right, so read the response text.
+> - The scripts call the real Google APIs. They need a valid `src/auth/token.json` and use hardcoded 2025 date ranges. If the token cannot be refreshed, the first API call opens a browser for Google sign-in.
 > - Build before running them, because they execute `build/`, not `src/`.
 > - Single tool: `echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_engagement_metrics","arguments":{"startDate":"2025-01-01","endDate":"2025-01-15"}}}' | node build/index.js`
 > - For interactive checks, use `npm run inspect`.
@@ -95,7 +105,15 @@ verify with the best available command.
 > - It refreshes access tokens within 5 minutes of expiry.
 > - Both auth files are gitignored. Never read or commit them.
 >
-> **Stdout is the JSON-RPC channel.** Log with `console.error` only. `auth-manager.ts` still uses `console.log` in places, which writes to stdout and can corrupt the protocol stream.
+> **Stdout is the JSON-RPC channel.** Log with `console.error` only; `console.log` corrupts the protocol stream. Log `error.message` rather than raw Google API error objects, which can contain credentials.
+>
+> **MCP capabilities.** The SDK registers the `tools` and `prompts` capabilities itself. Do not pass `capabilities` to `McpServer`. The server implements no resources.
+>
+> **Third-party text.** `get_public_channel_videos` returns titles, descriptions, and tags written by strangers. `src/utils/formatters/public-channel.ts` wraps them in randomized BEGIN/END markers so clients treat them as data. Do the same for any new tool that returns other people's text.
+>
+> **Quota.** `get_public_channel_videos` reads the uploads playlist and never calls `search.list`, which costs far more quota. Keep it that way.
+>
+> **Percentages and dates.** `formatPercentage()` already appends `%`. YouTube Analytics dates are date-only strings that parse as UTC, so read them with `getUTC*` methods.
 >
 > **ESM imports.** Relative imports must use the `.js` extension (`./types.js`), as required by Node16 module resolution.
 >
