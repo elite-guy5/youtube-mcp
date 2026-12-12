@@ -11,11 +11,6 @@ import { YouTubeClient } from './youtube/youtube-client.js';
 const server = new McpServer({
   name: "youtube-analytics-mcp",
   version: "1.0.0",
-  capabilities: {
-    resources: {},
-    tools: {},
-    prompts: {},
-  },
 });
 
 // Initialize auth manager
