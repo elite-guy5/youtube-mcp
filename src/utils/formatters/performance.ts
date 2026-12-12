@@ -5,10 +5,13 @@ export const NO_RETENTION_DATA = "No retention data available for the specified 
 
 /**
  * Points of retention lost in the first 15% of a video before it is flagged.
- * Long videos normally lose a lot of viewers early, so this is set above the
- * typical drop for them. Shorts drop far less and rarely reach it.
+ * Long videos normally lose a lot of viewers early, and short ones far fewer,
+ * so each has a threshold above its typical drop.
  */
 const EARLY_DROP_THRESHOLD = 60;
+const SHORT_VIDEO_EARLY_DROP_THRESHOLD = 35;
+
+export type RetentionRating = 'above' | 'typical' | 'below' | 'unknown';
 
 export interface DropOffPoint {
   timePercent: number;
@@ -26,33 +29,37 @@ export interface RetentionAnalysis {
   metrics: RetentionMetrics;
   retentionData: RetentionPoint[];
   criticalMoments: CriticalMoment[];
-  performanceRating: 'excellent' | 'good' | 'fair' | 'poor';
+  /** See averageRelativeRetention */
+  relativeRetention?: number;
+  performanceRating: RetentionRating;
 }
 
-export function analyzeAudienceRetention(data: ParsedAnalytics): RetentionAnalysis {
+export function analyzeAudienceRetention(data: ParsedAnalytics, isShortVideo: boolean = false): RetentionAnalysis {
   if (!data.rows || data.rows.length === 0) {
     return {
       metrics: { averageRetention: 0, startRetention: 0, endRetention: 0, totalDrop: 0 },
       retentionData: [],
       criticalMoments: [],
-      performanceRating: 'poor'
+      performanceRating: 'unknown'
     };
   }
 
   const retentionData = parseRetentionData(data.rows);
   const metrics = calculateRetentionMetrics(retentionData);
-  const criticalMoments = findCriticalMoments(retentionData);
-  const performanceRating = evaluateRetentionPerformance(metrics.averageRetention);
+  const criticalMoments = findCriticalMoments(retentionData, isShortVideo);
+  const relativeRetention = averageRelativeRetention(data.rows);
+  const performanceRating = evaluateRetentionPerformance(relativeRetention);
 
   return {
     metrics,
     retentionData,
     criticalMoments,
+    relativeRetention,
     performanceRating
   };
 }
 
-export function findCriticalMoments(retentionData: RetentionPoint[]): CriticalMoment[] {
+export function findCriticalMoments(retentionData: RetentionPoint[], isShortVideo: boolean = false): CriticalMoment[] {
   const moments: CriticalMoment[] = [];
   
   if (retentionData.length === 0) return moments;
@@ -61,11 +68,12 @@ export function findCriticalMoments(retentionData: RetentionPoint[]): CriticalMo
   
   // timePercent is a share of the video's length, not seconds
   // Hook problem detection
+  const earlyDropThreshold = isShortVideo ? SHORT_VIDEO_EARLY_DROP_THRESHOLD : EARLY_DROP_THRESHOLD;
   const firstFifteenPercent = retentionData.find(point => point.timePercent >= 15);
-  if (firstFifteenPercent && (firstRetention - firstFifteenPercent.retentionPercent) >= EARLY_DROP_THRESHOLD) {
+  if (firstFifteenPercent && (firstRetention - firstFifteenPercent.retentionPercent) >= earlyDropThreshold) {
     moments.push({
       type: 'hook_problem',
-      description: `Retention falls ${EARLY_DROP_THRESHOLD} points or more in the first 15% of the video`,
+      description: `Retention falls ${earlyDropThreshold} points or more in the first 15% of the video`,
       timeRange: '0-15% of video'
     });
   }
@@ -90,11 +98,21 @@ export function findCriticalMoments(retentionData: RetentionPoint[]): CriticalMo
   return moments;
 }
 
-export function evaluateRetentionPerformance(averageRetention: number): 'excellent' | 'good' | 'fair' | 'poor' {
-  if (averageRetention >= 50) return 'excellent';
-  if (averageRetention >= 35) return 'good';
-  if (averageRetention >= 25) return 'fair';
-  return 'poor';
+/**
+ * Average relativeRetentionPerformance, or undefined if YouTube did not return it.
+ * 0 is worse than every YouTube video of similar length, 1 is better than every one.
+ */
+export function averageRelativeRetention(rows: any[][]): number | undefined {
+  const values = rows.map(row => row[2]).filter(value => typeof value === 'number');
+  if (values.length === 0) return undefined;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+export function evaluateRetentionPerformance(relativeRetention: number | undefined): RetentionRating {
+  if (relativeRetention === undefined) return 'unknown';
+  if (relativeRetention >= 0.6) return 'above';
+  if (relativeRetention >= 0.4) return 'typical';
+  return 'below';
 }
 
 export function formatAudienceRetention(analysis: RetentionAnalysis): string {
@@ -102,7 +120,7 @@ export function formatAudienceRetention(analysis: RetentionAnalysis): string {
 
   let output = "📊 Audience Retention Analysis:\n\n";
   
-  const { metrics, criticalMoments, performanceRating } = analysis;
+  const { metrics, criticalMoments, relativeRetention, performanceRating } = analysis;
   
   output += `📈 Key Metrics:\n`;
   output += `• Average Retention: ${formatPercentage(metrics.averageRetention)}\n`;
@@ -110,20 +128,17 @@ export function formatAudienceRetention(analysis: RetentionAnalysis): string {
   output += `• End Retention: ${formatPercentage(metrics.endRetention)}\n`;
   output += `• Total Drop: ${formatPercentage(metrics.totalDrop)}\n\n`;
   
-  // Performance benchmarks
-  switch (performanceRating) {
-    case 'excellent':
-      output += "🎯 Excellent: Above 50% average retention!\n";
-      break;
-    case 'good':
-      output += "✅ Good: 35-50% retention is solid performance\n";
-      break;
-    case 'fair':
-      output += "⚠️ Fair: 25-35% retention needs improvement\n";
-      break;
-    case 'poor':
-      output += "🚨 Poor: Below 25% retention requires urgent attention\n";
-      break;
+  // Rating against videos of similar length
+  if (relativeRetention === undefined) {
+    output += "ℹ️ Similar-length comparison unavailable\n";
+  } else {
+    const label = {
+      above: "🎯 Above typical for its length",
+      typical: "✅ Typical for its length",
+      below: "⚠️ Below typical for its length",
+      unknown: ""
+    }[performanceRating];
+    output += `${label}: scores ${relativeRetention.toFixed(2)} (0.5 is the midpoint) against YouTube videos of similar length\n`;
   }
   
   // Critical moments analysis
@@ -211,17 +226,14 @@ export function generatePerformanceInsights(analysis: RetentionAnalysis): string
   
   // Overall performance insight
   switch (analysis.performanceRating) {
-    case 'excellent':
-      insights.push("🏆 Outstanding retention performance - audience is highly engaged");
+    case 'above':
+      insights.push("🎯 Retention is above typical for videos of this length");
       break;
-    case 'good':
-      insights.push("✅ Solid retention performance - content quality is strong");
+    case 'typical':
+      insights.push("✅ Retention is typical for videos of this length");
       break;
-    case 'fair':
-      insights.push("📈 Room for improvement - focus on pacing and hooks");
-      break;
-    case 'poor':
-      insights.push("🚨 Significant retention issues - major content revision needed");
+    case 'below':
+      insights.push("📈 Retention is below typical for videos of this length - focus on pacing and hooks");
       break;
   }
   

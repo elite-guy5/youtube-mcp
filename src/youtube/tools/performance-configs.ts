@@ -1,8 +1,19 @@
 import { z } from "zod";
 import { ToolConfig, ToolContext } from '../../types.js';
 import { parseAnalyticsResponse } from '../../utils/parsers/analytics.js';
+import { matchesDurationFormat } from '../../utils/parsers/public-channel.js';
+import type { YouTubeClient } from '../youtube-client.js';
 import { analyzeAudienceRetention, formatAudienceRetention, findDropOffPoints, formatRetentionDropoffs, NO_RETENTION_DATA } from '../../utils/formatters/performance.js';
 
+/** Only picks a warning threshold, so a failed lookup (such as a deleted video) is not an error. */
+async function isThreeMinutesOrLess(youtubeClient: YouTubeClient, videoId: string): Promise<boolean> {
+  try {
+    const video = await youtubeClient.getVideoDetails(videoId);
+    return matchesDurationFormat(video.contentDetails.duration, '3_min_or_less');
+  } catch {
+    return false;
+  }
+}
 
 export const performanceTools: ToolConfig[] = [
   {
@@ -23,7 +34,8 @@ export const performanceTools: ToolConfig[] = [
         
         // Parse and analyze the data
         const parsedData = parseAnalyticsResponse(rawData);
-        const analysis = analyzeAudienceRetention(parsedData);
+        const isShortVideo = await isThreeMinutesOrLess(youtubeClient, videoId);
+        const analysis = analyzeAudienceRetention(parsedData, isShortVideo);
         const formattedText = formatAudienceRetention(analysis);
         
         return {

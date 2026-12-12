@@ -9,9 +9,9 @@ import { findCriticalMoments } from '../src/utils/formatters/performance.js';
 const RANGE = { startDate: '2026-11-01', endDate: '2026-11-30' };
 
 /** Runs a tool's handler with a YouTubeClient stub that returns the given rows. */
-async function runTool(name: string, clientMethod: string, rows: any[][] | undefined, params: object = {}) {
+async function runTool(name: string, clientMethod: string, rows: any[][] | undefined, params: object = {}, clientExtras: object = {}) {
   const tool = allTools.find(t => t.name === name)!;
-  const client = { [clientMethod]: async () => ({ columnHeaders: [], rows }) };
+  const client = { [clientMethod]: async () => ({ columnHeaders: [], rows }), ...clientExtras };
   const result = await tool.handler({ ...RANGE, ...params } as any, { getYouTubeClient: async () => client } as any);
   assert.ok(!result.isError, result.content[0].text);
   return result.content[0].text as string;
@@ -179,4 +179,36 @@ test('early-drop check ignores the drop that is normal for long videos', () => {
   assert.deepEqual(types(90, 40), []);
   assert.deepEqual(types(90, 31), []);
   assert.deepEqual(types(90, 30), ['hook_problem']);
+});
+
+test('retention is rated against videos of similar length, not a fixed percentage', async () => {
+  const rate = (relative: number | null) => runTool('get_audience_retention', 'getAudienceRetention',
+    [[0.01, 0.9, relative], [1, 0.1, relative]], { videoId: 'abc' });
+
+  assert.match(await rate(0.6), /Above typical/);
+  assert.match(await rate(0.5), /Typical for its length/);
+  assert.match(await rate(0.4), /Typical for its length/);
+  assert.match(await rate(0.39), /Below typical/);
+  assert.match(await rate(0.35), /0\.35 \(0\.5 is the midpoint\)/);
+  assert.doesNotMatch(await rate(0.5), /urgent|Below 25%/);
+
+  const missing = await rate(null);
+  assert.match(missing, /comparison unavailable/);
+  assert.doesNotMatch(missing, /typical/i);
+});
+
+test('videos of 3 minutes or less use a lower early-drop threshold', async () => {
+  const run = (drop: number, details: () => Promise<any>) => runTool('get_audience_retention', 'getAudienceRetention',
+    [[0.01, 1.2, 0.5], [0.15, 1.2 - drop / 100, 0.5]], { videoId: 'abc' }, { getVideoDetails: details });
+  const lasting = (duration: string) => async () => ({ contentDetails: { duration } });
+
+  assert.match(await run(40, lasting('PT44S')), /falls 35 points or more in the first 15%/);
+  assert.doesNotMatch(await run(30, lasting('PT44S')), /in the first 15%/);
+  assert.doesNotMatch(await run(40, lasting('PT1H')), /in the first 15%/);
+  assert.match(await run(65, lasting('PT1H')), /falls 60 points or more in the first 15%/);
+
+  // Deleted videos still have analytics, so a failed lookup must not fail the tool
+  const failing = async () => { throw new Error('Video not found'); };
+  assert.doesNotMatch(await run(40, failing), /in the first 15%/);
+  assert.match(await run(65, failing), /falls 60 points or more in the first 15%/);
 });
