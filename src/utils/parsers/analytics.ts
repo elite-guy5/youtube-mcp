@@ -42,18 +42,10 @@ export function parseDemographics(data: ParsedAnalytics): DemographicData[] {
   if (!data.rows || data.rows.length === 0) return [];
   
   return data.rows.map(row => {
-    const demographic = row[0] || '';
-    const viewerPercentage = Number(row[1] || 0);
-    
-    let ageGroup = '';
-    let gender = '';
-    
-    if (demographic.includes('.')) {
-      [ageGroup, gender] = demographic.split('.');
-    } else {
-      ageGroup = demographic;
-      gender = 'unknown';
-    }
+    // Columns follow the query: dimensions ageGroup, gender, then viewerPercentage
+    const ageGroup: string = row[0] || '';
+    const gender: string = (row[1] || 'unknown').replace('_', ' ');
+    const viewerPercentage = Number(row[2] || 0);
     
     return {
       ageGroup: ageGroup.replace('age', 'Ages ').replace('-', '-'),

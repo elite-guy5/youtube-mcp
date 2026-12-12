@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ToolConfig, ToolContext } from '../../types.js';
 import { parseAnalyticsResponse } from '../../utils/parsers/analytics.js';
-import { analyzeAudienceRetention, formatAudienceRetention, findDropOffPoints, formatRetentionDropoffs } from '../../utils/formatters/performance.js';
+import { analyzeAudienceRetention, formatAudienceRetention, findDropOffPoints, formatRetentionDropoffs, NO_RETENTION_DATA } from '../../utils/formatters/performance.js';
 
 
 export const performanceTools: ToolConfig[] = [
@@ -65,7 +65,9 @@ ${formattedText}`
         // Parse and analyze the data
         const parsedData = parseAnalyticsResponse(rawData);
         const dropOffPoints = findDropOffPoints(parsedData, threshold);
-        const formattedText = formatRetentionDropoffs(dropOffPoints);
+        const formattedText = parsedData.rows.length === 0
+          ? NO_RETENTION_DATA
+          : formatRetentionDropoffs(dropOffPoints);
         
         return {
           content: [{

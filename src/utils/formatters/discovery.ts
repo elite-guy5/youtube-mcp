@@ -38,8 +38,9 @@ export function analyzeDayOfWeekPatterns(analyticsData: ParsedAnalytics): DayOfW
     const watchTime = parseInt(row[2]) || 0;
     const subscribers = parseInt(row[3]) || 0;
 
+    // A date-only string parses as UTC midnight, so read the weekday in UTC too
     const date = new Date(dateStr);
-    const dayOfWeek = dayNames[date.getDay()];
+    const dayOfWeek = dayNames[date.getUTCDay()];
 
     if (!dayData[dayOfWeek]) {
       dayData[dayOfWeek] = { views: 0, watchTime: 0, subscribers: 0, count: 0 };

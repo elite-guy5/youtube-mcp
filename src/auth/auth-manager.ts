@@ -139,7 +139,8 @@ export class AuthManager {
         console.error('Token refreshed successfully');
       }
     } catch (error) {
-      console.error('Token refresh failed:', error);
+      // Log only the message: the full Google error includes the refresh token
+      console.error('Token refresh failed:', error instanceof Error ? error.message : 'unknown error');
       // Clear the cached client so we don't keep using invalid tokens
       this.authClient = null;
       throw new TokenExpiredError('Token refresh failed - please re-authenticate');
