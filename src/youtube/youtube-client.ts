@@ -631,7 +631,7 @@ export class YouTubeClient {
 
   async getOptimalPostingTime(params: { startDate: string; endDate: string }): Promise<any> {
     // YouTube Analytics API v2 doesn't support hour dimension
-    // We'll analyze by day of week and provide strategic insights
+    // so this only supports day-of-week analysis
     return await this.getChannelAnalytics({
       ...params,
       metrics: ['views', 'estimatedMinutesWatched', 'subscribersGained'],
