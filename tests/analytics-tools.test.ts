@@ -149,7 +149,23 @@ test('retention moments are labeled as a share of the video, not seconds', () =>
   }]);
   assert.deepEqual(findCriticalMoments([point(30, 90), point(60, 40)]), [{
     type: 'expectation_mismatch',
-    description: 'High drops between 30% and 60% of the video',
+    description: 'Retention falls 15 points or more between 30% and 60% of the video',
     timeRange: '30-60% of video'
   }]);
+});
+
+test('mid-video check uses the total drop from 30% to 60%, at YouTube\'s 1% steps', () => {
+  // Loses `drop` points evenly between 30% and 60%, and is flat elsewhere
+  const curve = (drop: number) => Array.from({ length: 100 }, (_, i) => {
+    const timePercent = i + 1;
+    const progress = Math.min(Math.max((timePercent - 30) / 30, 0), 1);
+    return { timePercent, retentionPercent: 60 - drop * progress };
+  });
+  const types = (drop: number) => findCriticalMoments(curve(drop)).map(moment => moment.type);
+
+  assert.deepEqual(types(20), ['expectation_mismatch']);
+  assert.deepEqual(types(15), ['expectation_mismatch']);
+  assert.deepEqual(types(14), []);
+  assert.deepEqual(types(-20), [], 'rising retention is not a drop');
+  assert.deepEqual(findCriticalMoments([{ timePercent: 45, retentionPercent: 50 }]), [], 'one point has no drop');
 });
