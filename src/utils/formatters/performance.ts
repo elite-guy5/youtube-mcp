@@ -66,15 +66,15 @@ export function findCriticalMoments(retentionData: RetentionPoint[]): CriticalMo
   // Expectation mismatch detection
   const thirtyToSixtyPercent = retentionData.filter(point => point.timePercent >= 30 && point.timePercent <= 60);
   if (thirtyToSixtyPercent.length > 0) {
-    const avgDrop = thirtyToSixtyPercent.reduce((sum, point, index, arr) => {
-      if (index === 0) return 0;
-      return sum + (arr[index - 1].retentionPercent - point.retentionPercent);
-    }, 0) / (thirtyToSixtyPercent.length - 1);
+    // Total drop across the section. YouTube returns about 100 points per video,
+    // so the drop between neighboring points is always small.
+    const start = thirtyToSixtyPercent[0].retentionPercent;
+    const end = thirtyToSixtyPercent[thirtyToSixtyPercent.length - 1].retentionPercent;
     
-    if (avgDrop > 15) {
+    if (start - end >= 15) {
       moments.push({
         type: 'expectation_mismatch',
-        description: 'High drops between 30% and 60% of the video',
+        description: 'Retention falls 15 points or more between 30% and 60% of the video',
         timeRange: '30-60% of video'
       });
     }
