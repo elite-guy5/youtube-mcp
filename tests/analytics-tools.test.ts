@@ -142,9 +142,9 @@ test('posting analysis needs two weekdays to rank, and drops the sample warning 
 test('retention moments are labeled as a share of the video, not seconds', () => {
   const point = (timePercent: number, retentionPercent: number) => ({ timePercent, retentionPercent });
 
-  assert.deepEqual(findCriticalMoments([point(1, 90), point(15, 40)]), [{
+  assert.deepEqual(findCriticalMoments([point(1, 90), point(15, 30)]), [{
     type: 'hook_problem',
-    description: 'Major drop in the first 15% of the video',
+    description: 'Retention falls 60 points or more in the first 15% of the video',
     timeRange: '0-15% of video'
   }]);
   assert.deepEqual(findCriticalMoments([point(30, 90), point(60, 40)]), [{
@@ -168,4 +168,15 @@ test('mid-video check uses the total drop from 30% to 60%, at YouTube\'s 1% step
   assert.deepEqual(types(14), []);
   assert.deepEqual(types(-20), [], 'rising retention is not a drop');
   assert.deepEqual(findCriticalMoments([{ timePercent: 45, retentionPercent: 50 }]), [], 'one point has no drop');
+});
+
+test('early-drop check ignores the drop that is normal for long videos', () => {
+  const types = (first: number, at15: number) => findCriticalMoments([
+    { timePercent: 1, retentionPercent: first },
+    { timePercent: 15, retentionPercent: at15 }
+  ]).map(moment => moment.type);
+
+  assert.deepEqual(types(90, 40), []);
+  assert.deepEqual(types(90, 31), []);
+  assert.deepEqual(types(90, 30), ['hook_problem']);
 });
