@@ -15,7 +15,8 @@ for i in "${!video_tools[@]}"; do
   
   result=$(echo "{\"jsonrpc\": \"2.0\", \"id\": $((i+10)), \"method\": \"tools/call\", \"params\": {\"name\": \"$tool\", \"arguments\": $args}}" | node build/index.js 2>/dev/null)
   
-  if echo "$result" | grep -q '"result"'; then
+  # Tool errors also arrive inside "result", flagged with isError
+  if echo "$result" | grep -q '"result"' && ! echo "$result" | grep -q '"isError":true'; then
     echo "✅ $tool: SUCCESS"
   else
     echo "❌ $tool: FAILED"

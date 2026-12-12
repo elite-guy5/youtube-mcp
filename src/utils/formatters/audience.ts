@@ -29,13 +29,13 @@ export function formatDemographics(demographicData: DemographicData[]): string {
     Object.entries(ageGenderData).forEach(([age, genderData]) => {
       output += `\n${age}:\n`;
       Object.entries(genderData).forEach(([gender, percentage]) => {
-        output += `  👤 ${gender}: ${formatPercentage(percentage)}%\n`;
+        output += `  👤 ${gender}: ${formatPercentage(percentage)}\n`;
       });
     });
   } else {
     // Fallback to simple display
     demographicData.forEach(data => {
-      output += `${data.ageGroup} ${data.gender}: ${formatPercentage(data.viewerPercentage)}%\n`;
+      output += `${data.ageGroup} ${data.gender}: ${formatPercentage(data.viewerPercentage)}\n`;
     });
   }
 
@@ -56,13 +56,13 @@ export function formatGeographicDistribution(geographicData: GeographicData[]): 
   
   geographicData.slice(0, 10).forEach((data, index) => {
     const percentage = totalViews > 0 ? ((data.views / totalViews) * 100) : 0;
-    output += `${index + 1}. 🏴 ${data.country}: ${formatNumber(data.views)} views (${formatPercentage(percentage)}%)\n`;
+    output += `${index + 1}. 🏴 ${data.country}: ${formatNumber(data.views)} views (${formatPercentage(percentage)})\n`;
   });
 
   if (geographicData.length > 10) {
     const remainingViews = geographicData.slice(10).reduce((sum, data) => sum + data.views, 0);
     const remainingPercentage = totalViews > 0 ? ((remainingViews / totalViews) * 100) : 0;
-    output += `... and ${geographicData.length - 10} other countries (${formatNumber(remainingViews)} views, ${formatPercentage(remainingPercentage)}%)\n`;
+    output += `... and ${geographicData.length - 10} other countries (${formatNumber(remainingViews)} views, ${formatPercentage(remainingPercentage)})\n`;
   }
 
   return output + "\n💡 Consider creating content in languages spoken by your top geographic markets.";
@@ -79,22 +79,23 @@ export function formatSubscriberAnalytics(subscriberData: SubscriberData[]): str
   let nonSubscriberViews = 0;
   
   subscriberData.forEach(data => {
-    if (data.subscribedStatus && data.subscribedStatus.toLowerCase().includes('subscribed')) {
+    // Values are SUBSCRIBED / UNSUBSCRIBED; a substring check matches both
+    if (data.subscribedStatus?.toUpperCase() === 'SUBSCRIBED') {
       subscriberViews += data.views;
     } else {
       nonSubscriberViews += data.views;
     }
   });
-  
+
   const totalViews = subscriberViews + nonSubscriberViews;
-  
+
   if (totalViews > 0) {
     const subscriberPercentage = (subscriberViews / totalViews) * 100;
     const nonSubscriberPercentage = (nonSubscriberViews / totalViews) * 100;
     
     output += `📊 View Distribution:\n`;
-    output += `👥 Subscriber Views: ${formatNumber(subscriberViews)} (${formatPercentage(subscriberPercentage)}%)\n`;
-    output += `🆕 Non-Subscriber Views: ${formatNumber(nonSubscriberViews)} (${formatPercentage(nonSubscriberPercentage)}%)\n\n`;
+    output += `👥 Subscriber Views: ${formatNumber(subscriberViews)} (${formatPercentage(subscriberPercentage)})\n`;
+    output += `🆕 Non-Subscriber Views: ${formatNumber(nonSubscriberViews)} (${formatPercentage(nonSubscriberPercentage)})\n\n`;
     
     // Growth insights
     if (nonSubscriberPercentage > 50) {
@@ -119,12 +120,12 @@ export function generateAudienceInsights(geographicData: GeographicData[], subsc
     const topCountryPercentage = totalViews > 0 ? (topCountry.views / totalViews) * 100 : 0;
     
     if (topCountryPercentage > 50) {
-      insights.push(`🎯 Geographic Concentration: ${topCountry.country} represents ${formatPercentage(topCountryPercentage)}% of views`);
+      insights.push(`🎯 Geographic Concentration: ${topCountry.country} represents ${formatPercentage(topCountryPercentage)} of views`);
     }
     
     if (geographicData.length >= 5) {
       const top5Percentage = geographicData.slice(0, 5).reduce((sum, data) => sum + data.views, 0) / totalViews * 100;
-      insights.push(`🌍 Global Reach: Top 5 countries account for ${formatPercentage(top5Percentage)}% of views`);
+      insights.push(`🌍 Global Reach: Top 5 countries account for ${formatPercentage(top5Percentage)} of views`);
     }
   }
   
@@ -134,7 +135,7 @@ export function generateAudienceInsights(geographicData: GeographicData[], subsc
     let nonSubscriberViews = 0;
     
     subscriberData.forEach(data => {
-      if (data.subscribedStatus && data.subscribedStatus.toLowerCase().includes('subscribed')) {
+      if (data.subscribedStatus?.toUpperCase() === 'SUBSCRIBED') {
         subscriberViews += data.views;
       } else {
         nonSubscriberViews += data.views;

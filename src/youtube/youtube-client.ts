@@ -1,5 +1,6 @@
-import { OAuth2Client } from 'google-auth-library';
-import { google, youtube_v3, youtubeAnalytics_v2 } from 'googleapis';
+import { Auth, google, youtube_v3, youtubeAnalytics_v2 } from 'googleapis';
+
+type OAuth2Client = Auth.OAuth2Client;
 import {
   AnalyticsParams,
   ChannelInfo,
@@ -479,9 +480,8 @@ export class YouTubeClient {
           startDate: params.startDate,
           endDate: params.endDate,
           metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost',
-          dimensions: 'day',
-          ids: 'channel==MINE',
-          sort: 'day'
+          // No dimension: one totals row, so averages come from YouTube itself
+          ids: 'channel==MINE'
         });
       });
 
@@ -540,8 +540,8 @@ export class YouTubeClient {
         const period1Value = Number(period1Data.rows[0][0]) || 0;
         const period2Value = Number(period2Data.rows[0][0]) || 0;
         
-        if (period2Value > 0) {
-          changePercent = ((period1Value - period2Value) / period2Value) * 100;
+        if (period1Value > 0) {
+          changePercent = ((period2Value - period1Value) / period1Value) * 100;
         }
       }
 

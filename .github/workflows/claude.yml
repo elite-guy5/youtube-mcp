@@ -12,11 +12,16 @@ on:
 
 jobs:
   claude:
+    # Only people with a trusted role on this repository may start a run
     if: |
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)) ||
+      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -32,17 +37,28 @@ jobs:
       - name: Determine prompt
         id: get_prompt
         shell: bash
+        # Pass user-written text through env. Never put it in the script with
+        # an expression, because the runner would execute it as shell code.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          REVIEW_BODY: ${{ github.event.review.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
-          if [ "${{ github.event_name }}" == "issue_comment" ] || [ "${{ github.event_name }}" == "pull_request_review_comment" ]; then
-            PROMPT=$(echo "${{ github.event.comment.body }}" | sed 's/@claude//g' | xargs)
-            echo "prompt=$PROMPT" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event_name }}" == "pull_request_review" ]; then
-            PROMPT=$(echo "${{ github.event.review.body }}" | sed 's/@claude//g' | xargs)
-            echo "prompt=$PROMPT" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event_name }}" == "issues" ]; then
-            PROMPT=$(echo "${{ github.event.issue.title }} ${{ github.event.issue.body }}" | sed 's/@claude//g' | xargs)
-            echo "prompt=$PROMPT" >> $GITHUB_OUTPUT
-          fi
+          case "$EVENT_NAME" in
+            issue_comment|pull_request_review_comment) PROMPT="$COMMENT_BODY" ;;
+            pull_request_review) PROMPT="$REVIEW_BODY" ;;
+            issues) PROMPT="$ISSUE_TITLE"$'\n'"$ISSUE_BODY" ;;
+          esac
+
+          # Random delimiter, so the text cannot end the value early
+          DELIMITER="prompt_$(openssl rand -hex 16)"
+          {
+            echo "prompt<<$DELIMITER"
+            printf '%s\n' "${PROMPT//@claude/}"
+            echo "$DELIMITER"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Run Claude Code
         id: claude

@@ -14,7 +14,7 @@ export const serverInfoTools: ToolConfig[] = [
         name: "YouTube Analytics MCP Server",
         version: "1.0.0",
         status: "running",
-        capabilities: ["tools", "resources", "prompts"],
+        capabilities: ["tools", "prompts"],
         description: "MCP server for YouTube Analytics data access with demographics and discovery tools"
       };
 

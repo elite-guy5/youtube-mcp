@@ -1,6 +1,74 @@
-node_modules
-build
-.env
+# Based on GitHub's Node template, reduced to what applies to this project.
 
-credentials.json
-token.json
+# --- Secrets and OAuth state (never commit) ---
+.env
+.env.*
+!.env.example
+credentials*.json
+token*.json
+client_secret*.json
+*.pem
+*.key
+
+# --- Dependencies ---
+node_modules/
+.pnpm-store/
+.yarn/
+
+# --- Build output ---
+build/
+dist/
+*.tsbuildinfo
+*.tgz
+
+# --- Logs and diagnostics ---
+logs/
+*.log
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+*.pid
+*.heapsnapshot
+*.cpuprofile
+
+# --- Test coverage ---
+coverage/
+*.lcov
+.nyc_output/
+
+# --- Caches and temporary files ---
+.npm/
+.cache/
+.eslintcache
+.node_repl_history
+tmp/
+.tmp/
+*.tmp
+*.bak
+
+# --- Local databases ---
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Editors ---
+# .vscode/mcp.json is shared; everything else in .vscode is personal
+.vscode/*
+!.vscode/mcp.json
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+
+# --- Private agent settings ---
+# .claude/agents is shared; these files are machine-local
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+AGENTS.override.md
+.lean-ctx/
+
+# --- OS files ---
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini

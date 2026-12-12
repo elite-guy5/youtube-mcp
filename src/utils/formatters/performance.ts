@@ -1,6 +1,8 @@
 import { RetentionPoint, RetentionMetrics, calculateRetentionMetrics, parseRetentionData, formatPercentage } from '../transformers/statistics.js';
 import { ParsedAnalytics } from '../transformers/analytics.js';
 
+export const NO_RETENTION_DATA = "No retention data available for the specified video and period.";
+
 export interface DropOffPoint {
   timePercent: number;
   dropAmount: number;
@@ -88,6 +90,8 @@ export function evaluateRetentionPerformance(averageRetention: number): 'excelle
 }
 
 export function formatAudienceRetention(analysis: RetentionAnalysis): string {
+  if (analysis.retentionData.length === 0) return NO_RETENTION_DATA;
+
   let output = "📊 Audience Retention Analysis:\n\n";
   
   const { metrics, criticalMoments, performanceRating } = analysis;
