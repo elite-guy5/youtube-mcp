@@ -2,6 +2,9 @@ import { ParsedAnalytics } from '../transformers/analytics.js';
 import { formatNumber } from '../transformers/statistics.js';
 import { TrafficSourceData, SearchTermData } from '../parsers/analytics.js';
 
+/** Below this many occurrences, a weekday average is too noisy to rely on. */
+const MIN_DAYS_PER_WEEKDAY = 4;
+
 export interface DayOfWeekData {
   dayOfWeek: string;
   avgViews: number;
@@ -116,12 +119,20 @@ export function formatOptimalPostingTime(analysis: OptimalPostingAnalysis): stri
     output += "\n";
   }
   
-  // General recommendations
-  output += "💡 Strategic Recommendations:\n";
-  output += "• Tuesday-Thursday: 2:00 PM - 4:00 PM (highest engagement)\n";
-  output += "• Saturday-Sunday: 9:00 AM - 11:00 AM (weekend audience)\n";
-  output += "• Avoid Fridays after 3:00 PM and Monday mornings\n";
-  output += "• Upload 2 hours before peak audience activity for maximum algorithm boost\n";
+  // Summary: only what the data supports (days are sorted by average views)
+  const days = analysis.dayOfWeekAnalysis;
+  output += "💡 What This Shows:\n";
+  if (days.length > 1) {
+    const best = days[0];
+    const worst = days[days.length - 1];
+    output += `• Highest average views: ${best.dayOfWeek} (${formatNumber(best.avgViews)})\n`;
+    output += `• Lowest average views: ${worst.dayOfWeek} (${formatNumber(worst.avgViews)})\n`;
+  }
+  if (days.some(day => day.totalDays < MIN_DAYS_PER_WEEKDAY)) {
+    output += `• Small sample: some weekdays appear fewer than ${MIN_DAYS_PER_WEEKDAY} times. Use a longer date range before acting on this.\n`;
+  }
+  output += "• These are views by the day people watched, across all videos, not when videos were published. A strong day may simply be a day you already post.\n";
+  output += "• The YouTube Analytics API has no hour-of-day data, so this tool cannot suggest a time. See the Audience tab in YouTube Studio.\n";
 
   return output;
 }

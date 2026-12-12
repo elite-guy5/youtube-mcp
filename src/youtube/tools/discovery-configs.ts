@@ -7,7 +7,7 @@ import { analyzeOptimalPostingTime, formatOptimalPostingTime, formatTrafficSourc
 export const discoveryTools: ToolConfig[] = [
   {
     name: "get_optimal_posting_time",
-    description: "Get optimal posting time analysis with day-of-week patterns and strategic insights",
+    description: "Compare channel views, watch time, and subscribers by day of the week to help choose posting days. Based on when people watched, not when videos were published. No hour-of-day data.",
     category: "discovery",
     schema: z.object({
       startDate: z.string().describe("Start date (YYYY-MM-DD)"),

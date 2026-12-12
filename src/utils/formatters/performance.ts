@@ -52,29 +52,30 @@ export function findCriticalMoments(retentionData: RetentionPoint[]): CriticalMo
 
   const firstRetention = retentionData[0]?.retentionPercent || 0;
   
+  // timePercent is a share of the video's length, not seconds
   // Hook problem detection
-  const firstFifteenSeconds = retentionData.find(point => point.timePercent >= 15);
-  if (firstFifteenSeconds && (firstRetention - firstFifteenSeconds.retentionPercent) > 20) {
+  const firstFifteenPercent = retentionData.find(point => point.timePercent >= 15);
+  if (firstFifteenPercent && (firstRetention - firstFifteenPercent.retentionPercent) > 20) {
     moments.push({
       type: 'hook_problem',
-      description: 'Major drop in first 15 seconds',
-      timeRange: '0-15 seconds'
+      description: 'Major drop in the first 15% of the video',
+      timeRange: '0-15% of video'
     });
   }
   
   // Expectation mismatch detection
-  const thirtyToSixtySeconds = retentionData.filter(point => point.timePercent >= 30 && point.timePercent <= 60);
-  if (thirtyToSixtySeconds.length > 0) {
-    const avgDrop = thirtyToSixtySeconds.reduce((sum, point, index, arr) => {
+  const thirtyToSixtyPercent = retentionData.filter(point => point.timePercent >= 30 && point.timePercent <= 60);
+  if (thirtyToSixtyPercent.length > 0) {
+    const avgDrop = thirtyToSixtyPercent.reduce((sum, point, index, arr) => {
       if (index === 0) return 0;
       return sum + (arr[index - 1].retentionPercent - point.retentionPercent);
-    }, 0) / (thirtyToSixtySeconds.length - 1);
+    }, 0) / (thirtyToSixtyPercent.length - 1);
     
     if (avgDrop > 15) {
       moments.push({
         type: 'expectation_mismatch',
-        description: 'High drops at 30-60 seconds',
-        timeRange: '30-60 seconds'
+        description: 'High drops between 30% and 60% of the video',
+        timeRange: '30-60% of video'
       });
     }
   }

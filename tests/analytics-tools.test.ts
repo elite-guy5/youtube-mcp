@@ -4,6 +4,7 @@ import { AuthManager } from '../src/auth/auth-manager.js';
 import { allTools } from '../src/tool-configs.js';
 import { analyzeDayOfWeekPatterns } from '../src/utils/formatters/discovery.js';
 import { generateAudienceInsights } from '../src/utils/formatters/audience.js';
+import { findCriticalMoments } from '../src/utils/formatters/performance.js';
 
 const RANGE = { startDate: '2026-11-01', endDate: '2026-11-30' };
 
@@ -112,4 +113,43 @@ test('server info lists only implemented capabilities', async () => {
   const result = await tool.handler({ format: 'json' } as any, {} as any);
 
   assert.deepEqual(JSON.parse(result.content[0].text).capabilities, ['tools', 'prompts']);
+});
+
+test('posting analysis summarizes the channel\'s own weekdays instead of fixed advice', async () => {
+  const text = await runTool('get_optimal_posting_time', 'getOptimalPostingTime', [
+    ['2026-11-22', 300, 30, 3], // Sunday
+    ['2026-11-23', 100, 10, 1], // Monday
+    ['2026-11-24', 200, 20, 2]  // Tuesday
+  ]);
+
+  assert.match(text, /Highest average views: Sunday \(300\)/);
+  assert.match(text, /Lowest average views: Monday \(100\)/);
+  assert.match(text, /not when videos were published/);
+  assert.match(text, /no hour-of-day data/);
+  assert.match(text, /Small sample/);
+  assert.doesNotMatch(text, /\d:00|highest engagement|algorithm boost/);
+});
+
+test('posting analysis needs two weekdays to rank, and drops the sample warning with enough data', async () => {
+  const oneDay = await runTool('get_optimal_posting_time', 'getOptimalPostingTime', [['2026-11-22', 300, 30, 3]]);
+  assert.doesNotMatch(oneDay, /Highest average views|Lowest average views/);
+
+  const fourWeeks = Array.from({ length: 28 }, (_, i) => [`2026-11-${String(i + 1).padStart(2, '0')}`, 100 + i, 10, 1]);
+  const text = await runTool('get_optimal_posting_time', 'getOptimalPostingTime', fourWeeks);
+  assert.doesNotMatch(text, /Small sample/);
+});
+
+test('retention moments are labeled as a share of the video, not seconds', () => {
+  const point = (timePercent: number, retentionPercent: number) => ({ timePercent, retentionPercent });
+
+  assert.deepEqual(findCriticalMoments([point(1, 90), point(15, 40)]), [{
+    type: 'hook_problem',
+    description: 'Major drop in the first 15% of the video',
+    timeRange: '0-15% of video'
+  }]);
+  assert.deepEqual(findCriticalMoments([point(30, 90), point(60, 40)]), [{
+    type: 'expectation_mismatch',
+    description: 'High drops between 30% and 60% of the video',
+    timeRange: '30-60% of video'
+  }]);
 });
