@@ -6,6 +6,9 @@ import {
   ChannelInfo,
   ComparisonResult,
   DemographicsParams,
+  PublicChannelVideosParams,
+  PublicChannelVideosResult,
+  PublicVideo,
   QuotaExceededError,
   RateLimitError,
   RetentionParams,
@@ -13,11 +16,20 @@ import {
   VideoInfo
 } from './types.js';
 import {
+  selectLargestThumbnailUrl,
   transformThumbnails,
   transformVideoThumbnails,
   transformSearchThumbnails,
   transformRegionRestriction
 } from '../utils/transformers/thumbnails.js';
+import { matchesDurationFormat, parseChannelInput } from '../utils/parsers/public-channel.js';
+
+const PAGE_SIZE = 50;
+const MAX_SCANNED_VIDEOS = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// googleapis 128 forwards forHandle to the API but predates its type definition.
+type ChannelsListParams = youtube_v3.Params$Resource$Channels$List & { forHandle?: string };
 
 export class YouTubeClient {
   private youtube: youtube_v3.Youtube;
@@ -256,6 +268,154 @@ export class YouTubeClient {
       this.handleApiError(error);
       throw error;
     }
+  }
+
+  // Public channel research
+  async getPublicChannelVideos(params: PublicChannelVideosParams): Promise<PublicChannelVideosResult> {
+    const channelRef = parseChannelInput(params.channel);
+
+    try {
+      const now = Date.now();
+      const windowStart = now - params.days * DAY_MS;
+
+      const channelParams: ChannelsListParams = {
+        part: ['snippet', 'statistics', 'contentDetails'],
+        ...('id' in channelRef ? { id: [channelRef.id] } : { forHandle: channelRef.handle })
+      };
+      const channelResponse = await this.withRetry(() => this.youtube.channels.list(channelParams));
+      const channel = channelResponse.data.items?.[0];
+      if (!channel) {
+        throw new Error(`No public YouTube channel found for "${params.channel}"`);
+      }
+
+      const uploadsPlaylistId = channel.contentDetails?.relatedPlaylists?.uploads;
+      const uploads = uploadsPlaylistId
+        ? await this.scanUploads(uploadsPlaylistId, windowStart)
+        : { videoIds: [], capped: false, lastPublishedAt: undefined };
+
+      const videos = (await this.listPublicVideos(uploads.videoIds))
+        .filter(video => Date.parse(video.publishedAt) >= windowStart)
+        .filter(video => matchesDurationFormat(video.duration, params.format));
+
+      const byDate = (a: PublicVideo, b: PublicVideo) =>
+        Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
+      // Videos without a view count sort last.
+      const byViews = (a: PublicVideo, b: PublicVideo) =>
+        Number(b.viewCount ?? -1) - Number(a.viewCount ?? -1) || byDate(a, b);
+      videos.sort(params.sortBy === 'date' ? byDate : byViews);
+
+      const coveredFrom = uploads.capped && uploads.lastPublishedAt !== undefined
+        ? Math.max(windowStart, uploads.lastPublishedAt)
+        : windowStart;
+
+      return {
+        channel: {
+          id: channel.id!,
+          title: channel.snippet?.title ?? '',
+          subscriberCount: channel.statistics?.subscriberCount ?? undefined,
+          hiddenSubscriberCount: channel.statistics?.hiddenSubscriberCount ?? false
+        },
+        dateRange: {
+          from: new Date(coveredFrom).toISOString(),
+          to: new Date(now).toISOString()
+        },
+        days: params.days,
+        format: params.format,
+        sortBy: params.sortBy,
+        incomplete: uploads.capped,
+        scannedCount: uploads.videoIds.length,
+        matchedCount: videos.length,
+        videos: videos.slice(0, params.maxResults)
+      };
+    } catch (error) {
+      this.handleApiError(error);
+      throw error;
+    }
+  }
+
+  /** Pages through an uploads playlist (newest first) until the window or the scan cap is passed. */
+  private async scanUploads(playlistId: string, windowStart: number) {
+    const videoIds = new Set<string>();
+    let lastPublishedAt: number | undefined;
+    let pageToken: string | undefined;
+
+    do {
+      let page: youtube_v3.Schema$PlaylistItemListResponse;
+      try {
+        const response = await this.withRetry(() => this.youtube.playlistItems.list({
+          part: ['contentDetails'],
+          playlistId,
+          maxResults: PAGE_SIZE,
+          pageToken
+        }));
+        page = response.data;
+      } catch (error: any) {
+        // YouTube can answer 404 for the uploads playlist of a channel with no public uploads.
+        if (!pageToken && Number(error.code) === 404) break;
+        throw error;
+      }
+
+      const publishTimes: number[] = [];
+      let truncated = false;
+      for (const item of page.items ?? []) {
+        const videoId = item.contentDetails?.videoId;
+        if (!videoId) continue;
+        if (videoIds.size >= MAX_SCANNED_VIDEOS) {
+          truncated = true;
+          break;
+        }
+        videoIds.add(videoId);
+        // Absent for private or deleted videos, which says nothing about the window.
+        if (item.contentDetails?.videoPublishedAt) {
+          lastPublishedAt = Date.parse(item.contentDetails.videoPublishedAt);
+          publishTimes.push(lastPublishedAt);
+        }
+      }
+
+      if (publishTimes.length > 0 && publishTimes.every(time => time < windowStart)) break;
+
+      pageToken = page.nextPageToken ?? undefined;
+      if (truncated || (pageToken && videoIds.size >= MAX_SCANNED_VIDEOS)) {
+        return { videoIds: [...videoIds], capped: true, lastPublishedAt };
+      }
+    } while (pageToken);
+
+    return { videoIds: [...videoIds], capped: false, lastPublishedAt };
+  }
+
+  /** Fetches video details in batches, leaving out upcoming and currently live streams. */
+  private async listPublicVideos(videoIds: string[]): Promise<PublicVideo[]> {
+    const videos: PublicVideo[] = [];
+
+    for (let i = 0; i < videoIds.length; i += PAGE_SIZE) {
+      const response = await this.withRetry(() => this.youtube.videos.list({
+        part: ['snippet', 'statistics', 'contentDetails', 'liveStreamingDetails'],
+        id: videoIds.slice(i, i + PAGE_SIZE)
+      }));
+
+      for (const video of response.data.items ?? []) {
+        const { snippet, statistics, contentDetails } = video;
+        if (!video.id || !snippet?.publishedAt) continue;
+        if ((snippet.liveBroadcastContent ?? 'none') !== 'none') continue;
+
+        videos.push({
+          id: video.id,
+          url: `https://www.youtube.com/watch?v=${video.id}`,
+          title: snippet.title ?? '',
+          description: snippet.description ?? '',
+          tags: snippet.tags ?? [],
+          publishedAt: snippet.publishedAt,
+          duration: contentDetails?.duration ?? undefined,
+          wasLivestream: Boolean(video.liveStreamingDetails),
+          thumbnailUrl: selectLargestThumbnailUrl(snippet.thumbnails),
+          viewCount: statistics?.viewCount ?? undefined,
+          likeCount: statistics?.likeCount ?? undefined,
+          commentCount: statistics?.commentCount ?? undefined
+        });
+      }
+    }
+
+    return videos;
   }
 
   // YouTube Analytics API methods
@@ -581,7 +741,7 @@ export class YouTubeClient {
         // Check if it's a rate limit error
         if (error.code === 429 || error.message?.includes('quotaExceeded')) {
           const delay = Math.pow(2, i) * 1000; // Exponential backoff
-          console.log(`Rate limited, retrying in ${delay}ms...`);
+          console.error(`Rate limited, retrying in ${delay}ms...`);
           await new Promise(resolve => setTimeout(resolve, delay));
           continue;
         }
