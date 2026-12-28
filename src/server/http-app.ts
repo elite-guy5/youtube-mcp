@@ -7,7 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import express from 'express';
 import { type AppAccess, isLoopback } from '../auth/app-access.js';
 import type { ChannelAccess } from '../auth/channel-access.js';
-import { connectPage } from './connect-page.js';
+import { channelsPage, type ChannelView, connectPage, PAGE_POLICY } from './connect-page.js';
 import { createServer } from './create-server.js';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -39,13 +39,49 @@ export async function startHttpServer(options: { port: number; channels: Channel
     clientRegistrationOptions: { rateLimit: false, clientSecretExpirySeconds: 0 } // AppAccess caps idle apps
   }));
 
-  app.use('/connect/:id', (req, res, next) => {
-    res.set({
-      'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
-      'Referrer-Policy': 'no-referrer'
-    });
-    if (apps.getRequest(req.params.id)) next();
+  const describeChannels = async (): Promise<ChannelView[]> => Promise.all((await channels.list()).map(async id => {
+    try {
+      const { snippet } = await (await channels.getClient(id)).getChannelInfo();
+      return { id, title: snippet.title, picture: snippet.thumbnails?.default?.url };
+    } catch {
+      return { id }; // shown as needing a new sign-in
+    }
+  }));
+
+  /** Sends the browser to Google, then back to this path. Resolves to the error text, if any. */
+  const signInAtGoogle = (res: express.Response, path: string): Promise<string | undefined> => {
+    const back = new URL(path, base).href;
+    const signIn = channels.authorize(google => res.redirect(303, google), back).then(() => undefined, message);
+    // A failure before Google's page opens has no browser visit to end on.
+    void signIn.then(() => { if (!res.headersSent) res.redirect(303, back); });
+    return signIn;
+  };
+
+  const securePage: express.RequestHandler = (_, res, next) => {
+    res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': PAGE_POLICY, 'Referrer-Policy': 'same-origin' });
+    next();
+  };
+  // Browsers name the page a form was sent from, so another site cannot add or remove a channel.
+  const fromOwnPage: express.RequestHandler = (req, res, next) => {
+    if (req.headers.origin === `http://${req.headers.host}`) next();
+    else res.status(403).type('text').send('Open this page directly and try again.');
+  };
+
+  // The channels page. The latest sign-in or disconnect that failed is explained on the return visit.
+  let lastAction: Promise<string | undefined> | undefined;
+  app.get('/', securePage, async (req, res) => {
+    const error = 'returned' in req.query ? await lastAction : undefined;
+    res.send(channelsPage({ channels: await describeChannels(), error }));
+  });
+  app.post('/channels', securePage, fromOwnPage, (_, res) => { lastAction = signInAtGoogle(res, '/?returned'); });
+  app.post('/channels/:id/disconnect', securePage, fromOwnPage, async (req, res) => {
+    lastAction = channels.revoke(String(req.params.id)).then(() => undefined, message);
+    await lastAction;
+    res.redirect(303, '/?returned');
+  });
+
+  app.use('/connect/:id', securePage, (req, res, next) => {
+    if (apps.getRequest(String(req.params.id))) next();
     else res.status(404).type('text').send('This sign-in has ended. Go back to your app and start again.');
   });
 
@@ -57,20 +93,13 @@ export async function startHttpServer(options: { port: number; channels: Channel
     res.send(connectPage({
       app: request.client.client_name || 'this app',
       path: `/connect/${id}`,
-      channels: await Promise.all((await channels.list()).map(async channelId => ({
-        id: channelId,
-        title: await channels.getClient(channelId).then(client => client.getChannelInfo()).then(info => info.snippet.title as string, () => undefined)
-      }))),
+      channels: await describeChannels(),
       error
     }));
   });
 
   app.post('/connect/:id/channel', (req, res) => {
-    const request = apps.getRequest(req.params.id)!;
-    const back = new URL(`/connect/${req.params.id}?returned`, base).href;
-    request.signIn = channels.authorize(google => res.redirect(303, google), back).then(() => undefined, message);
-    // A failure before Google's page opens has no browser visit to end on.
-    void request.signIn.then(() => { if (!res.headersSent) res.redirect(303, back); });
+    apps.getRequest(req.params.id)!.signIn = signInAtGoogle(res, `/connect/${req.params.id}?returned`);
   });
 
   app.post('/connect/:id/allow', async (req, res) => {
@@ -82,7 +111,7 @@ export async function startHttpServer(options: { port: number; channels: Channel
 
   // No sessions: each request stands alone, so restarting this server does not disturb the apps.
   app.post('/mcp', requireBearerAuth({ verifier: apps, resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(url) }), async (req, res) => {
-    const mcp = createServer(channels);
+    const mcp = createServer(channels, base.href);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       void transport.close();

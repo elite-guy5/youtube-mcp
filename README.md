@@ -67,7 +67,7 @@ A page opens where you sign in to your YouTube channel and allow the app. Each a
 
 ### 3. Add more channels
 
-Ask in any connected app to add a YouTube channel (the `authorize_channel` tool), then pick the channel in your browser. `npm run authorize` does the same from a terminal.
+With the background server running, open <http://127.0.0.1:8765/> to see, add, reconnect, and disconnect channels. Or ask in any connected app to add a YouTube channel (the `authorize_channel` tool), then pick the channel in your browser. `npm run authorize` does the same from a terminal.
 
 One approval covers analytics, comments, and uploads for that channel. The sign-in is saved as `src/auth/token-<channel-ID>.json`, which is ignored by git. It lets the tools change the channel, so keep that file private. Every allowed app can use every channel, and any program already running on your computer could sign itself in.
 

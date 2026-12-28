@@ -5,10 +5,13 @@ import type { ToolResult } from '../types.js';
 import { allPrompts } from '../prompt-configs.js';
 
 /** The MCP server with every tool and prompt. index.ts serves it over stdio, http.ts over HTTP. */
-export function createServer(channels: ChannelAccess): McpServer {
+export function createServer(channels: ChannelAccess, channelsPage?: string): McpServer {
   const server = new McpServer({
     name: "youtube-mcp",
     version: "1.0.0",
+    websiteUrl: channelsPage,
+  }, {
+    instructions: channelsPage && `The user can see, add, and disconnect their YouTube channels at ${channelsPage}. Give them that link when they ask to manage channels.`,
   });
 
   // Register all tools

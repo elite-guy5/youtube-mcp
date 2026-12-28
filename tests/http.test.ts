@@ -24,7 +24,7 @@ const channels = {
   list: async () => saved,
   getClient: async () => ({ getChannelInfo: async () => ({ snippet: { title: 'My <b>channel</b>' } }) }),
   authorize: (open: any, returnTo: any) => signIn(open, returnTo),
-  revoke: async () => {}
+  revoke: async (id: string) => { saved = saved.filter(item => item !== id); }
 } as any;
 
 const start = async () => ({ server, url } = await startHttpServer({ port: 0, channels, apps: new AppAccess(file) }));
@@ -142,6 +142,26 @@ test('with no channel yet, the page signs in at Google first and then allows the
   saved = [A];
   finish();
   assert.match(await (await returned).text(), /\/allow"/);
+});
+
+test('the channels page lists, adds, and disconnects channels', async () => {
+  const own = (to: string) => send(to, { method: 'POST', headers: { Origin: url.origin } });
+  const html = await (await send('/')).text();
+  assert.match(html, /My &#60;b&#62;channel/);
+  assert.match(html, /Connect another channel/);
+  signIn = async (open, back) => { assert.equal(back, new URL('/?returned', url).href); open('https://accounts.google.com/x'); };
+  assert.equal((await own('/channels')).headers.get('location'), 'https://accounts.google.com/x');
+  assert.equal((await own(`/channels/${A}/disconnect`)).status, 303);
+  assert.match(await (await send('/?returned')).text(), /None yet/);
+});
+
+test('other sites cannot change channels through the channels page', async () => {
+  for (const Origin of ['https://evil.example', 'http://127.0.0.1:3000', 'null', undefined]) {
+    const headers: Record<string, string> = Origin ? { Origin } : {};
+    assert.equal((await send(`/channels/${A}/disconnect`, { method: 'POST', headers })).status, 403);
+    assert.equal((await send('/channels', { method: 'POST', headers })).status, 403);
+  }
+  assert.deepEqual(saved, [A]);
 });
 
 test('a failed Google sign-in shows why, and cancelling tells the app', async () => {
