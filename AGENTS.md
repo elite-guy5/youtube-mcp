@@ -26,7 +26,7 @@
 | **Test** | `npm run test:unit` (mocked API, no login needed). Live smoke test: `npm run build && ./test_all_tools.sh` (see Testing). `npm test` runs the live smoke test and then opens the MCP Inspector, which blocks |
 | **Format** | None configured (no Prettier or other formatter) |
 | **Lint / Typecheck** | `npx tsc --noEmit` (no linter configured) |
-| **Run** | `npm run dev` (`tsx src/index.ts`, stdio, no host/port). `npm run inspect` opens the MCP Inspector UI against the dev server. Run from the repo root (see Coding Style & Architecture) |
+| **Run** | `npm run dev` (`tsx src/index.ts`, stdio, no host/port). `npm run serve` (built HTTP server, 127.0.0.1:8765); `scripts/service.sh install` keeps it running on macOS. `npm run inspect` opens the MCP Inspector UI against the dev server. Run from the repo root (see Coding Style & Architecture) |
 
 > Install dependencies with `npm ci`. The type check and build are expected to pass with no errors. `.github/workflows/test.yml` runs the build and unit tests on every pull request and on pushes to `main`. Run them locally before pushing.
 
@@ -102,7 +102,7 @@ verify with the best available command.
 > - Each channel has one sign-in, used by every tool: `src/auth/token-<channel-ID>.json`. `authorize_channel`, the HTTP sign-in page, or `npm run authorize` creates it, always through `ChannelAccess.authorize`.
 > - `ChannelAccess` resolves `src/auth/` against `process.cwd()`, so the server must be started from the repo root, and MCP client configs must set `cwd` to it. It rereads the token file on every call, so changes need no restart.
 > - Over HTTP, apps sign in to this server, not to Google. `AppAccess` issues their tokens and saves only hashes, in `src/auth/token-apps.json`. Any allowed app can use every channel.
-> - The HTTP server must stay on 127.0.0.1: `upload_video` reads local files. Keep app redirects limited to loopback addresses; registration is open to any web page, so that limit is what stops one from collecting a sign-in.
+> - The HTTP server must stay on 127.0.0.1: `upload_video` reads local files. Keep app redirects limited to loopback addresses; registration is open to any web page, so that limit is what stops one from collecting a sign-in. The approval page does not stop programs already running on this computer, which can sign themselves in.
 > - `src/auth/credentials.json` can be a Web or Desktop OAuth client.
 > - A new Google API that needs another permission must be added to `SCOPES` in `src/auth/sign-in.ts`, and owners must authorize again.
 > - Create OAuth clients with `google.auth.OAuth2` from `googleapis`, because `googleapis` silently drops clients built by other `google-auth-library` versions.

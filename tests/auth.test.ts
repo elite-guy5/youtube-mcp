@@ -162,6 +162,27 @@ test('authorize_channel reports the channel, or why the sign-in failed', async (
   assert.match(failed.content[0].text, /cancelled/);
 });
 
+test('a sign-in still waiting gives the link and a job to check', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const PATH = process.env.PATH;
+  process.env.PATH = ''; // so no browser really opens
+  t.after(() => { process.env.PATH = PATH; });
+  const tool = (name: string) => allTools.find(item => item.name === name)!;
+  let finish: (channel: { id: string; title: string }) => void = () => {};
+  const authorize = (open: (url: string) => void) => {
+    open('https://accounts.google.com/link');
+    return new Promise<{ id: string; title: string }>(resolve => { finish = resolve; });
+  };
+  const context = { channels: { list: async () => [], revoke: async () => {}, authorize }, getYouTubeClient: async () => assert.fail() };
+  const call = tool('authorize_channel').handler({}, context);
+  t.mock.timers.tick(30_000);
+  const waiting = JSON.parse((await call).content[0].text);
+  assert.match(waiting.message, /accounts\.google\.com\/link/);
+  finish({ id: A, title: 'My channel' });
+  await new Promise(setImmediate);
+  assert.match((await tool('check_job_status').handler({ job_key: waiting.job_key }, context)).content[0].text, /Authorized My channel/);
+});
+
 test('analytics tools take an optional channelId and sign in as that channel', async () => {
   const seen: any[] = [];
   const context = {

@@ -52,14 +52,14 @@ http://127.0.0.1:8765/mcp
 
 A page opens where you sign in to your YouTube channel and allow the app. Each app does this once; they all share the same channels. `scripts/service.sh status` and `scripts/service.sh uninstall` manage the background server, and its log is `~/Library/Logs/youtube-mcp.log`. After updating the code, build and run `install` again. Set `YOUTUBE_MCP_PORT` with `npm run serve` to use another port.
 
-**Claude Desktop.** Its connectors are reached from Anthropic's cloud, so they cannot use a server on your computer. Add this to `claude_desktop_config.json` instead, then ask Claude to add a YouTube channel:
+**Claude Desktop.** Its connectors are reached from Anthropic's cloud, so they cannot use a server on your computer. Add this to `claude_desktop_config.json` instead, using the path from `which node`, then ask Claude to add a YouTube channel:
 
 ```json
 {
   "mcpServers": {
     "youtube-mcp": {
       "command": "sh",
-      "args": ["-c", "cd /path/to/youtube-mcp && exec node build/index.js"]
+      "args": ["-c", "cd /path/to/youtube-mcp && exec /path/to/node build/index.js"]
     }
   }
 }
@@ -69,7 +69,7 @@ A page opens where you sign in to your YouTube channel and allow the app. Each a
 
 Ask in any connected app to add a YouTube channel (the `authorize_channel` tool), then pick the channel in your browser. `npm run authorize` does the same from a terminal.
 
-One approval covers analytics, comments, and uploads for that channel. The sign-in is saved as `src/auth/token-<channel-ID>.json`, which is ignored by git. It lets the tools change the channel, so keep that file private. Every allowed app can use every channel.
+One approval covers analytics, comments, and uploads for that channel. The sign-in is saved as `src/auth/token-<channel-ID>.json`, which is ignored by git. It lets the tools change the channel, so keep that file private. Every allowed app can use every channel, and any program already running on your computer could sign itself in.
 
 With one channel authorized, analytics tools use it automatically. With several, pass `channelId`; the `channels` tool lists them. Use `revoke_auth` to remove a channel.
 

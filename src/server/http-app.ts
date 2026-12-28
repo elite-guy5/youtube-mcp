@@ -36,7 +36,7 @@ export async function startHttpServer(options: { port: number; channels: Channel
     // Every app shares one address here, so the default limits would lock out a busy day.
     authorizationOptions: { rateLimit: false },
     tokenOptions: { rateLimit: false },
-    clientRegistrationOptions: { clientSecretExpirySeconds: 0 }
+    clientRegistrationOptions: { rateLimit: false, clientSecretExpirySeconds: 0 } // AppAccess caps idle apps
   }));
 
   app.use('/connect/:id', (req, res, next) => {
