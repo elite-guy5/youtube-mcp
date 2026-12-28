@@ -15,6 +15,7 @@ export class AuthManager {
   private readonly TOKEN_PATH: string;
   private readonly SCOPES: string[];
   private readonly allowInteractive: boolean;
+  private readonly authorizationHint: string;
   private readonly DEFAULT_SCOPES = [
     'https://www.googleapis.com/auth/youtube.readonly',
     'https://www.googleapis.com/auth/yt-analytics.readonly',
@@ -23,10 +24,11 @@ export class AuthManager {
 
   private authClient: OAuth2Client | null = null;
 
-  constructor(options: { tokenFilename?: string; scopes?: string[]; allowInteractive?: boolean } = {}) {
+  constructor(options: { tokenFilename?: string; scopes?: string[]; allowInteractive?: boolean; authorizationHint?: string } = {}) {
     this.TOKEN_PATH = path.join(this.AUTH_DIR, options.tokenFilename ?? 'token.json');
     this.SCOPES = options.scopes ?? this.DEFAULT_SCOPES;
     this.allowInteractive = options.allowInteractive ?? true;
+    this.authorizationHint = options.authorizationHint ?? 'Authorization is required.';
   }
 
   async getAuthClient(): Promise<OAuth2Client> {
@@ -72,7 +74,7 @@ export class AuthManager {
       // If no token exists or loading fails, trigger authentication
       this.authClient = null;
       if (!this.allowInteractive) {
-        throw new AuthenticationError('Comment authorization is required. The owner must run npm run authorize:comments and approve the YouTube permissions in Google.');
+        throw new AuthenticationError(this.authorizationHint);
       }
       console.error('No valid token found, initiating authentication flow...');
       return await this.authenticate();
@@ -228,6 +230,30 @@ export function createCommentAuthManager(): AuthManager {
   return new AuthManager({
     tokenFilename: 'token-comments.json',
     scopes: ['https://www.googleapis.com/auth/youtube.force-ssl'],
-    allowInteractive: false
+    allowInteractive: false,
+    authorizationHint: 'Comment authorization is required. The owner must run npm run authorize:comments and approve the YouTube permissions in Google.'
   });
+}
+
+const UPLOAD_TOKEN = /^token-uploads-(UC[A-Za-z0-9_-]{22})\.json$/;
+
+/** Separate opt-in credential for each channel that may be uploaded to or edited. */
+export function createUploadAuthManager(channelId: string): AuthManager {
+  const tokenFilename = `token-uploads-${channelId}.json`;
+  if (!UPLOAD_TOKEN.test(tokenFilename)) throw new AuthenticationError('Invalid channel ID.');
+  return new AuthManager({
+    tokenFilename,
+    scopes: [
+      'https://www.googleapis.com/auth/youtube.upload',
+      'https://www.googleapis.com/auth/youtube.force-ssl',
+      'https://www.googleapis.com/auth/youtube.readonly'
+    ],
+    allowInteractive: false,
+    authorizationHint: `Upload authorization is required for this channel. The owner must run npm run authorize:uploads -- ${channelId} and approve the YouTube permissions in Google.`
+  });
+}
+
+export async function listUploadChannels(): Promise<string[]> {
+  const files = await fs.readdir(path.join(process.cwd(), 'src', 'auth'));
+  return files.flatMap(file => UPLOAD_TOKEN.exec(file)?.[1] ?? []).sort();
 }

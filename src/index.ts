@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from 'zod';
-import { AuthManager, createCommentAuthManager } from './auth/auth-manager.js';
+import { AuthManager, createCommentAuthManager, createUploadAuthManager, listUploadChannels } from './auth/auth-manager.js';
 import { AuthenticationError } from './auth/types.js';
 import { allTools } from './tool-configs.js';
 import { allPrompts } from './prompt-configs.js';
@@ -25,6 +25,22 @@ async function getCommentClient(): Promise<YouTubeClient> {
     commentClientCache = { auth, client: new YouTubeClient(auth) };
   }
   return commentClientCache.client;
+}
+
+// One explicitly authorized credential per upload channel.
+const uploadClients = new Map<string, { manager: AuthManager; auth?: unknown; client?: YouTubeClient }>();
+async function getUploadClient(channelId: string): Promise<YouTubeClient> {
+  let entry = uploadClients.get(channelId);
+  if (!entry) {
+    entry = { manager: createUploadAuthManager(channelId) };
+    uploadClients.set(channelId, entry);
+  }
+  const auth = await entry.manager.getAuthClient();
+  if (!entry.client || entry.auth !== auth) {
+    entry.auth = auth;
+    entry.client = new YouTubeClient(auth);
+  }
+  return entry.client;
 }
 
 // Cache for YouTube client
@@ -74,6 +90,8 @@ allTools.forEach((toolConfig: any) => {
           authManager, 
           getYouTubeClient,
           getCommentClient,
+          getUploadClient,
+          listUploadChannels,
           clearYouTubeClientCache 
         });
       } catch (error) {
