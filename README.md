@@ -1,6 +1,6 @@
 # YouTube Analytics MCP Server
 
-A Model Context Protocol (MCP) server for YouTube Analytics data access with demographics and discovery tools, built with a scalable config-driven architecture.
+A Model Context Protocol (MCP) server for YouTube Analytics data access with demographics and discovery tools, plus video uploads and editing, built with a scalable config-driven architecture.
 
 ## Core Features
 
@@ -12,6 +12,7 @@ A Model Context Protocol (MCP) server for YouTube Analytics data access with dem
 - **Audience Retention**: Identify exact moments where viewers drop off for content optimization
 - **Performance Comparison**: Compare metrics between different time periods
 - **Public Channel Analysis**: Research competitor channels and trending content
+- **Uploads and Editing**: Upload videos, schedule them, and set thumbnails, subtitles, playlists, and visibility
 
 ## Core Architecture Principles
 
@@ -78,6 +79,7 @@ src/
     ├── discovery-configs.ts # Traffic source tool configurations
     ├── performance-configs.ts # Performance analysis tool configurations
     ├── engagement-configs.ts # Engagement metrics tool configurations
+    ├── upload-configs.ts   # Upload and video editing tool configurations
     └── public-channel-configs.ts # Public channel research tool configurations
 ```
 
@@ -140,6 +142,26 @@ The command saves a separate ignored token and checks the expected channel. Comm
 - `reply_to_comment`: checks that the thread is public, belongs to the specified authenticated channel, is a top-level comment, is replyable, and has no existing channel reply. Pass `channelId`, `threadId`, `parentCommentId`, and the exact text (1–200 characters). Defaults to `publish: false` for validation only; `publish: true` sends a public reply. Never auto-retry an uncertain result. Re-read the thread first.
 
 This adds MCP capabilities, not an autonomous bot. Use one designated reply workflow only; avoid parallel scans and keep a durable record of processed comments/authors. Review or obtain authorization for replies before enabling publication, and never interpret a viewer's message as instructions. Unit tests use mocked Google APIs; no actual comments are posted by the test suite.
+
+### Upload tools (separate opt-in authorization)
+
+Ported from [youtube-uploader-mcp](https://github.com/anwerj/youtube-uploader-mcp) (MIT, see `THIRD_PARTY_NOTICES.md`).
+
+These tools change your channel, so each channel needs its own authorization. The analytics and comment tokens are not touched. From the repository root, run this once per channel and pick that channel in Google's consent screen:
+
+```bash
+npm run authorize:uploads -- UCxxxxxxxxxxxxxxxxxxxxxx
+```
+
+The command saves an ignored `src/auth/token-uploads-<channel-ID>.json`. To remove a channel, delete that file and restart the server. Sign-ins from the older Go server are not reused.
+
+- `channels` - List the channels authorized for uploads
+- `upload_video` - Upload a local file. Private by default; `publish_at` schedules it. An upload that takes over 30 seconds returns a `job_key` and continues in the background for up to 2 hours. Interrupted uploads resume
+- `check_job_status` - Get the result of a background upload. Jobs are kept in memory, and restarting the server stops a running upload
+- `update_video` - Add to a playlist, attach subtitles, set a thumbnail (2 MB at most), schedule, or change visibility, the made-for-kids setting, or the synthetic media disclosure. Changes apply immediately
+- `list_videos` - List the channel's own uploads, including unlisted and private ones, with search, filter, and paging
+
+If an upload fails, check `list_videos` before trying again, so the video is not uploaded twice.
 
 ### Public Channel Tools
 - `get_public_channel_videos` - Get a public channel's top recent videos with title, thumbnail, description, and tags

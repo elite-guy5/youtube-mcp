@@ -238,3 +238,42 @@ export interface PublicChannelVideosResult {
   matchedCount: number;
   videos: PublicVideo[];
 }
+
+export type PrivacyStatus = 'public' | 'unlisted' | 'private';
+
+export interface UploadMetadata {
+  title: string;
+  description: string;
+  tags: string[];
+  categoryId: string;
+  language?: string;
+  privacyStatus: PrivacyStatus;
+  publishAt?: string;
+  madeForKids: boolean;
+  containsSyntheticMedia?: boolean;
+}
+
+/** Undefined means leave the current value unchanged. */
+export interface StatusChanges {
+  publishAt?: string;
+  privacyStatus?: PrivacyStatus;
+  madeForKids?: boolean;
+  containsSyntheticMedia?: boolean;
+}
+
+export interface UploadSummary {
+  id: string;
+  title: string;
+  description: string;
+  published_at: string;
+  privacy_status: string;
+  thumbnail_url: string;
+}
+
+export interface ListUploadsOptions {
+  query?: string;
+  privacyStatus?: PrivacyStatus;
+  direction: 'asc' | 'desc';
+  max: number;
+  offset: number;
+}

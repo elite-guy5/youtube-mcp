@@ -6,7 +6,7 @@
 
 ### Purpose
 
-> Local stdio MCP server that exposes YouTube Data API v3 and YouTube Analytics API v2 data (channel, health, audience, discovery, retention, engagement, public channel research) as MCP tools and prompts, authenticated with the channel owner's own Google OAuth credentials.
+> Local stdio MCP server that exposes YouTube Data API v3 and YouTube Analytics API v2 data (channel, health, audience, discovery, retention, engagement, public channel research) as MCP tools and prompts, and uploads and edits the owner's videos, authenticated with the channel owner's own Google OAuth credentials.
 
 ### Language / Framework
 
@@ -57,7 +57,7 @@ verify with the best available command.
 > - Single test: `node --import tsx --test --test-name-pattern="thumbnail falls back" tests/public-channel-videos.test.ts`
 > - To mock Google, follow `fakeYouTube` in `tests/public-channel-videos.test.ts`: it replaces `request` on an `OAuth2Client`, so the real `googleapis` client and `YouTubeClient` code still run.
 > - To test a tool without Google, call its handler from `allTools` with a stub client, as `runTool` does in `tests/analytics-tools.test.ts`.
-> - `get_public_channel_videos` has full coverage. `tests/analytics-tools.test.ts` covers regressions in the demographics, geographic, retention, weekday, and token-logging code. Other tools have no unit tests.
+> - `get_public_channel_videos` has full coverage. `tests/analytics-tools.test.ts` covers regressions in the demographics, geographic, retention, weekday, and token-logging code. `tests/comment-tools.test.ts` covers the comment tools. `tests/upload-tools.test.ts` covers the upload tools, including resumable uploads against a local HTTP server. Other tools have no unit tests.
 > - `tsconfig.json` includes only `src/`, so `npx tsc --noEmit` does not type-check `tests/`.
 >
 > **Live smoke scripts** are in the repo root (`test_all_tools.sh`, `test_health_tools.sh`, `test_video_tools.sh`). Each pipes a JSON-RPC `tools/call` message into `node build/index.js` and checks the output for `"result"` without `"isError":true`.
@@ -86,7 +86,7 @@ verify with the best available command.
 >
 > **Handler data flow (separation of concerns):**
 >
-> 1. `getYouTubeClient()` returns the cached `YouTubeClient`.
+> 1. `getYouTubeClient()` returns the cached `YouTubeClient`. Comment and upload tools use `getCommentClient()` and `getUploadClient(channelId)` instead.
 > 2. A `YouTubeClient` method returns the raw API response. This class is the only place that calls `googleapis`.
 > 3. `src/utils/parsers/` turns analytics rows and column headers into objects.
 > 4. `src/utils/transformers/` computes derived statistics.
@@ -95,7 +95,7 @@ verify with the best available command.
 >
 > Handlers catch their own errors and return `isError: true`. `index.ts` also wraps every handler as a fallback.
 >
-> **Context injection.** Handlers receive `{ authManager, getYouTubeClient, clearYouTubeClientCache }` from `index.ts`, which caches a single `YouTubeClient` and clears it when an auth error occurs.
+> **Context injection.** Handlers receive `{ authManager, getYouTubeClient, getCommentClient, getUploadClient, listUploadChannels, clearYouTubeClientCache }` from `index.ts`, which caches a single `YouTubeClient` and clears it when an auth error occurs.
 >
 > **Auth.**
 >
@@ -103,6 +103,7 @@ verify with the best available command.
 > - Credentials can be either Web or Desktop OAuth clients.
 > - If no valid token exists, it opens the browser OAuth flow via `@google-cloud/local-auth`. It then copies the tokens into a `googleapis` `OAuth2Client`, because `googleapis` silently drops auth clients built by other `google-auth-library` versions.
 > - It refreshes access tokens within 5 minutes of expiry.
+> - Tools that write to a channel use separate opt-in tokens and never open a browser: `token-comments.json` (`npm run authorize:comments`) and one `token-uploads-<channel-ID>.json` per channel (`npm run authorize:uploads`).
 > - Both auth files are gitignored. Never read or commit them.
 >
 > **Stdout is the JSON-RPC channel.** Log with `console.error` only; `console.log` corrupts the protocol stream. Log `error.message` rather than raw Google API error objects, which can contain credentials.
@@ -112,6 +113,8 @@ verify with the best available command.
 > **Third-party text.** `get_public_channel_videos` returns titles, descriptions, and tags written by strangers. `src/utils/formatters/public-channel.ts` wraps them in randomized BEGIN/END markers so clients treat them as data. Do the same for any new tool that returns other people's text.
 >
 > **Quota.** `get_public_channel_videos` reads the uploads playlist and never calls `search.list`, which costs far more quota. Keep it that way.
+>
+> **Writes.** Send inserts with `{ retry: false }` and never wrap them in `withRetry`, because a repeat can create a duplicate. Video files go through `src/youtube/resumable-upload.ts`, which resumes inside one upload session. Work that can outlast a tool call runs through `JobTracker` in `src/utils/jobs.ts`.
 >
 > **Percentages and dates.** `formatPercentage()` already appends `%`. YouTube Analytics dates are date-only strings that parse as UTC, so read them with `getUTC*` methods.
 >

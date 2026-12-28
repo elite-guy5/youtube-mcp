@@ -1,3 +1,5 @@
+import { open, readFile } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { Auth, google, youtube_v3, youtubeAnalytics_v2 } from 'googleapis';
 
 type OAuth2Client = Auth.OAuth2Client;
@@ -6,6 +8,7 @@ import {
   ChannelInfo,
   ComparisonResult,
   DemographicsParams,
+  ListUploadsOptions,
   PublicChannelVideosParams,
   PublicChannelVideosResult,
   PublicVideo,
@@ -13,6 +16,8 @@ import {
   RateLimitError,
   RetentionParams,
   SearchResult,
+  UploadMetadata,
+  UploadSummary,
   VideoInfo
 } from './types.js';
 import {
@@ -22,11 +27,16 @@ import {
   transformSearchThumbnails,
   transformRegionRestriction
 } from '../utils/transformers/thumbnails.js';
+import { buildUploadResource, selectUploads, toUploadSummary } from '../utils/transformers/uploads.js';
+import { resumableUpload } from './resumable-upload.js';
 import { matchesDurationFormat, parseChannelInput } from '../utils/parsers/public-channel.js';
 
 const PAGE_SIZE = 50;
 const MAX_SCANNED_VIDEOS = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_UPLOAD_PAGES = 100;
+const UPLOADS_CACHE_MS = 60 * 1000;
+const VIDEO_UPLOAD_URL = 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet&part=status';
 
 // googleapis 128 forwards forHandle to the API but predates its type definition.
 type ChannelsListParams = youtube_v3.Params$Resource$Channels$List & { forHandle?: string };
@@ -35,7 +45,9 @@ export class YouTubeClient {
   private youtube: youtube_v3.Youtube;
   private youtubeAnalytics: youtubeAnalytics_v2.Youtubeanalytics;
 
-  constructor(auth: OAuth2Client) {
+  private uploadsCache?: { fetchedAt: number; videos: UploadSummary[]; truncated: boolean };
+
+  constructor(private readonly auth: OAuth2Client) {
     this.youtube = google.youtube({ version: 'v3', auth });
     this.youtubeAnalytics = google.youtubeAnalytics({ version: 'v2', auth });
   }
@@ -135,6 +147,88 @@ export class YouTubeClient {
   }
 
   // YouTube Data API methods
+  // Writes below are never retried: repeating an insert could duplicate it.
+  async uploadVideo(filePath: string, video: UploadMetadata, signal?: AbortSignal): Promise<{ id: string }> {
+    const file = await open(filePath, 'r');
+    try {
+      const uploaded = await resumableUpload({
+        auth: this.auth, url: VIDEO_UPLOAD_URL, metadata: buildUploadResource(video), file, signal
+      });
+      if (!uploaded?.id) throw new Error('YouTube returned no video ID. Check list_videos before uploading again.');
+      return { id: uploaded.id };
+    } finally {
+      this.uploadsCache = undefined;
+      await file.close();
+    }
+  }
+
+  async getVideoStatus(videoId: string): Promise<youtube_v3.Schema$VideoStatus> {
+    const { data } = await this.youtube.videos.list({ part: ['status'], id: [videoId] });
+    const status = data.items?.[0]?.status;
+    if (!status) throw new Error(`Video ${videoId} was not found.`);
+    return status;
+  }
+
+  async updateVideoStatus(videoId: string, status: youtube_v3.Schema$VideoStatus): Promise<void> {
+    try {
+      await this.youtube.videos.update({ part: ['status'], requestBody: { id: videoId, status } }, { retry: false });
+    } finally {
+      this.uploadsCache = undefined;
+    }
+  }
+
+  async addToPlaylist(playlistId: string, videoId: string): Promise<void> {
+    await this.youtube.playlistItems.insert({
+      part: ['snippet'],
+      requestBody: { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } }
+    }, { retry: false });
+  }
+
+  async addSubtitles(videoId: string, filePath: string, language: string): Promise<void> {
+    const body = Readable.from([await readFile(filePath)]);
+    await this.youtube.captions.insert({
+      part: ['snippet'],
+      requestBody: { snippet: { videoId, language, name: `Subtitles (${language})` } },
+      media: { body }
+    }, { retry: false });
+  }
+
+  async setThumbnail(videoId: string, filePath: string): Promise<void> {
+    const body = Readable.from([await readFile(filePath)]);
+    await this.youtube.thumbnails.set({ videoId, media: { body } }, { retry: false });
+  }
+
+  async listUploads(options: ListUploadsOptions) {
+    if (!this.uploadsCache || Date.now() - this.uploadsCache.fetchedAt >= UPLOADS_CACHE_MS) {
+      this.uploadsCache = await this.fetchUploads();
+    }
+    const { videos, truncated } = this.uploadsCache;
+    return { ...selectUploads(videos, options), truncated };
+  }
+
+  private async fetchUploads() {
+    const fetchedAt = Date.now();
+    const { data: channels } = await this.youtube.channels.list({ part: ['contentDetails'], mine: true });
+    const playlistId = channels.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    if (!playlistId) throw new Error('The uploads playlist was not found for this channel.');
+
+    const videos: UploadSummary[] = [];
+    let pageToken: string | undefined;
+    for (let page = 0; page < MAX_UPLOAD_PAGES; page++) {
+      const { data }: { data: youtube_v3.Schema$PlaylistItemListResponse } = await this.youtube.playlistItems.list({
+        part: ['snippet', 'contentDetails', 'status'], playlistId, maxResults: PAGE_SIZE, pageToken
+      }).catch(error => {
+        // YouTube can answer 404 for the uploads playlist of a channel with no uploads.
+        if (!pageToken && Number(error.code) === 404) return { data: {} };
+        throw error;
+      });
+      videos.push(...(data.items ?? []).flatMap(item => toUploadSummary(item) ?? []));
+      pageToken = data.nextPageToken ?? undefined;
+      if (!pageToken) return { fetchedAt, videos, truncated: false };
+    }
+    return { fetchedAt, videos, truncated: true };
+  }
+
   async getChannelInfo(): Promise<ChannelInfo> {
     try {
       const response = await this.withRetry(async () => {

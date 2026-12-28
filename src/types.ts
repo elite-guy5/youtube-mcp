@@ -50,6 +50,8 @@ export interface ToolContext {
   authManager: any;
   getYouTubeClient: () => Promise<any>;
   getCommentClient?: () => Promise<any>;
+  getUploadClient?: (channelId: string) => Promise<any>;
+  listUploadChannels?: () => Promise<string[]>;
   clearYouTubeClientCache: () => void;
 }
 
