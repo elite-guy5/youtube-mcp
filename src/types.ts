@@ -47,12 +47,12 @@ export interface ToolResult {
 }
 
 export interface ToolContext {
-  authManager: any;
-  getYouTubeClient: () => Promise<any>;
-  getCommentClient?: () => Promise<any>;
-  getUploadClient?: (channelId: string) => Promise<any>;
-  listUploadChannels?: () => Promise<string[]>;
-  clearYouTubeClientCache: () => void;
+  channels: {
+    list: () => Promise<string[]>;
+    revoke: (channelId: string) => Promise<void>;
+  };
+  /** Client signed in as this channel. The ID may be left out when only one channel is authorized. */
+  getYouTubeClient: (channelId?: string) => Promise<any>;
 }
 
 // Formatter function types for separating business logic from API calls

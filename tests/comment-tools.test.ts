@@ -45,8 +45,7 @@ function fake(options: { channel?: string; threadChannel?: string; author?: stri
   const run = async (name: string, args: any) => {
     const t = tool(name);
     return t.handler(t.schema.parse(args), {
-      authManager: null, getYouTubeClient: async () => { throw Error('analytics client must not be used'); },
-      getCommentClient: async () => client, clearYouTubeClientCache: () => {}
+      getYouTubeClient: async (id: string) => { assert.equal(id, args.channelId); return client; }
     } as any);
   };
   return { calls, run, posts: () => calls.filter(c => c.method === 'POST') };

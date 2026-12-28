@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import type { ToolConfig, ToolContext } from '../../types.js';
+import type { ToolConfig } from '../../types.js';
 
 const channelId = z.string().regex(/^UC[A-Za-z0-9_-]{22}$/).describe('Expected authenticated channel ID');
 const id = z.string().trim().min(1).max(256);
@@ -9,11 +9,6 @@ const failure = (error: unknown) => ({
   ...response('Error: ' + (error instanceof Error ? error.message : 'YouTube request failed.')),
   isError: true
 });
-
-async function commentClient(context: ToolContext) {
-  if (!context.getCommentClient) throw new Error('Comment client is unavailable. Authorize comment access separately.');
-  return context.getCommentClient();
-}
 
 export const commentTools: ToolConfig[] = [
   {
@@ -27,7 +22,7 @@ export const commentTools: ToolConfig[] = [
     }),
     handler: async ({ channelId, maxResults, pageToken }, context) => {
       try {
-        const api = await commentClient(context);
+        const api = await context.getYouTubeClient(channelId);
         const result = await api.getChannelComments(channelId, maxResults, pageToken);
         const marker = 'THIRD-PARTY CONTENT ' + randomBytes(8).toString('hex');
         const comments = result.comments.map(({ text, ...metadata }: { text: string; [key: string]: unknown }) =>
@@ -53,7 +48,7 @@ export const commentTools: ToolConfig[] = [
     }),
     handler: async (params, context) => {
       try {
-        const api = await commentClient(context);
+        const api = await context.getYouTubeClient(params.channelId);
         const result = await api.replyToComment(params);
         if (result.dryRun) {
           return response('Dry run: no reply posted. The target is eligible.\n' + JSON.stringify(result));

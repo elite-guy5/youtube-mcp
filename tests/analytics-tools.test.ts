@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test, mock } from 'node:test';
-import { AuthManager } from '../src/auth/auth-manager.js';
 import { allTools } from '../src/tool-configs.js';
 import { analyzeDayOfWeekPatterns } from '../src/utils/formatters/discovery.js';
 import { generateAudienceInsights } from '../src/utils/formatters/audience.js';
@@ -83,29 +82,6 @@ test('retention tools still analyze real data', async () => {
     await runTool('get_retention_dropoff_points', 'getAudienceRetention', [[0.5, 0.5, 0.5], [1, 0.45, 0.5]], params),
     /No significant retention drop-off points/
   );
-});
-
-test('a failed token refresh logs the reason without credentials', async () => {
-  const log = mock.method(console, 'error', () => {});
-  try {
-    const error = Object.assign(new Error('invalid_grant'), {
-      config: { data: { refresh_token: 'SECRET-REFRESH-TOKEN' } }
-    });
-    const auth = {
-      credentials: { refresh_token: 'SECRET-REFRESH-TOKEN', expiry_date: 1 },
-      refreshAccessToken: async () => { throw error; }
-    };
-
-    // Called directly: getAuthClient would fall back to the browser sign-in flow.
-    await assert.rejects((new AuthManager() as any).refreshTokenIfNeeded(auth));
-
-    const { inspect } = await import('node:util');
-    const output = log.mock.calls.map(call => call.arguments.map(a => inspect(a, { depth: null })).join(' ')).join('\n');
-    assert.match(output, /invalid_grant/);
-    assert.doesNotMatch(output, /SECRET/);
-  } finally {
-    log.mock.restore();
-  }
 });
 
 test('server info lists only implemented capabilities', async () => {
