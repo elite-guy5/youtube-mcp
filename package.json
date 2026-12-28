@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsc && chmod 755 build/index.js",
     "dev": "tsx src/index.ts",
+    "authorize:comments": "tsx src/auth/authorize-comments.ts",
     "inspect": "npx @modelcontextprotocol/inspector tsx src/index.ts",
     "test:unit": "node --import tsx --test tests/*.test.ts",
     "test": "npm run build && ./test_all_tools.sh && npm run inspect"

@@ -49,6 +49,7 @@ export interface ToolResult {
 export interface ToolContext {
   authManager: any;
   getYouTubeClient: () => Promise<any>;
+  getCommentClient?: () => Promise<any>;
   clearYouTubeClientCache: () => void;
 }
 

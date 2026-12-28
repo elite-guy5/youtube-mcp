@@ -12,8 +12,10 @@ import { AuthConfig, AuthenticationError, clientKeys, TokenData, TokenExpiredErr
 export class AuthManager {
   private readonly AUTH_DIR = path.join(process.cwd(), 'src', 'auth');
   private readonly CREDENTIALS_PATH = path.join(this.AUTH_DIR, 'credentials.json');
-  private readonly TOKEN_PATH = path.join(this.AUTH_DIR, 'token.json');
-  private readonly SCOPES = [
+  private readonly TOKEN_PATH: string;
+  private readonly SCOPES: string[];
+  private readonly allowInteractive: boolean;
+  private readonly DEFAULT_SCOPES = [
     'https://www.googleapis.com/auth/youtube.readonly',
     'https://www.googleapis.com/auth/yt-analytics.readonly',
     'https://www.googleapis.com/auth/youtubepartner'
@@ -21,7 +23,10 @@ export class AuthManager {
 
   private authClient: OAuth2Client | null = null;
 
-  constructor() {
+  constructor(options: { tokenFilename?: string; scopes?: string[]; allowInteractive?: boolean } = {}) {
+    this.TOKEN_PATH = path.join(this.AUTH_DIR, options.tokenFilename ?? 'token.json');
+    this.SCOPES = options.scopes ?? this.DEFAULT_SCOPES;
+    this.allowInteractive = options.allowInteractive ?? true;
   }
 
   async getAuthClient(): Promise<OAuth2Client> {
@@ -65,8 +70,11 @@ export class AuthManager {
       return this.authClient;
     } catch (error) {
       // If no token exists or loading fails, trigger authentication
-      console.error('No valid token found, initiating authentication flow...');
       this.authClient = null;
+      if (!this.allowInteractive) {
+        throw new AuthenticationError('Comment authorization is required. The owner must run npm run authorize:comments and approve the YouTube permissions in Google.');
+      }
+      console.error('No valid token found, initiating authentication flow...');
       return await this.authenticate();
     }
   }
@@ -162,7 +170,7 @@ export class AuthManager {
         expiry_date: client.credentials.expiry_date || undefined
       };
 
-      await fs.writeFile(this.TOKEN_PATH, JSON.stringify(tokenData, null, 2));
+      await fs.writeFile(this.TOKEN_PATH, JSON.stringify(tokenData, null, 2), { mode: 0o600 });
       
       // Set restrictive permissions on token file
       await fs.chmod(this.TOKEN_PATH, 0o600);
@@ -180,7 +188,7 @@ export class AuthManager {
       tokenData.access_token = auth.credentials.access_token || undefined;
       tokenData.expiry_date = auth.credentials.expiry_date || undefined;
       
-      await fs.writeFile(this.TOKEN_PATH, JSON.stringify(tokenData, null, 2));
+      await fs.writeFile(this.TOKEN_PATH, JSON.stringify(tokenData, null, 2), { mode: 0o600 });
     } catch (error) {
       throw new AuthenticationError(`Failed to update stored token: ${error}`);
     }
@@ -214,4 +222,12 @@ export class AuthManager {
       return false;
     }
   }
+}
+/** Separate opt-in credential; normal analytics scopes and token remain unchanged. */
+export function createCommentAuthManager(): AuthManager {
+  return new AuthManager({
+    tokenFilename: 'token-comments.json',
+    scopes: ['https://www.googleapis.com/auth/youtube.force-ssl'],
+    allowInteractive: false
+  });
 }
