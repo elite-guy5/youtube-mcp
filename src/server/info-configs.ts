@@ -4,14 +4,14 @@ import { ToolConfig } from '../types.js';
 export const serverInfoTools: ToolConfig[] = [
   {
     name: "get_server_info",
-    description: "Get information about the YouTube Analytics MCP server",
+    description: "Get information about the YouTube MCP server",
     category: "server",
     schema: z.object({
       format: z.enum(["json", "text"]).optional().describe("Output format (json or text)")
     }),
     handler: async ({ format = "text" }) => {
       const info = {
-        name: "YouTube Analytics MCP Server",
+        name: "YouTube MCP Server",
         version: "1.0.0",
         status: "running",
         capabilities: ["tools", "prompts"],
