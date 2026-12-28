@@ -130,6 +130,15 @@ test('sign-in fails when cancelled, only partly approved, or timed out', async (
   await assert.rejects(signIn({ ...keys(), redirect_uris: ['https://example.com/cb'] }, { isDesktop: false, open: () => {} }), /redirect URI/);
 });
 
+test('sign-in can send the browser back to a page', async () => {
+  let landed: string | null = null;
+  await signIn(keys(), { isDesktop: true, returnTo: 'http://127.0.0.1:9/connect', open: async url => {
+    const sent = new URL(url).searchParams;
+    landed = (await fetch(`${sent.get('redirect_uri')}/?code=CODE&state=${sent.get('state')}`, { redirect: 'manual' })).headers.get('location');
+  } });
+  assert.equal(landed, 'http://127.0.0.1:9/connect');
+});
+
 test('a stopped sign-in ends at once, and a newer one replaces one still waiting', async () => {
   const stopped = new AbortController();
   stopped.abort();

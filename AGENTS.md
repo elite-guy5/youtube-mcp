@@ -6,7 +6,7 @@
 
 ### Purpose
 
-> Local stdio MCP server that exposes YouTube Data API v3 and YouTube Analytics API v2 data (channel, health, audience, discovery, retention, engagement, public channel research) as MCP tools and prompts, and uploads and edits the owner's videos, authenticated with the channel owner's own Google OAuth credentials.
+> Local MCP server (stdio, or HTTP on this computer only) that exposes YouTube Data API v3 and YouTube Analytics API v2 data (channel, health, audience, discovery, retention, engagement, public channel research) as MCP tools and prompts, and uploads and edits the owner's videos, authenticated with the channel owner's own Google OAuth credentials.
 
 ### Language / Framework
 
@@ -14,7 +14,7 @@
 
 ### Key Entry Points
 
-> `src/index.ts` (server bootstrap and tool/prompt registration), `src/tool-configs.ts` (tool aggregator), `src/prompt-configs.ts` (MCP prompts), `src/types.ts` (`ToolConfig`, `ToolContext`, `ToolResult`), `src/youtube/youtube-client.ts` (all Google API calls), `src/auth/channel-access.ts` (per-channel OAuth), `src/auth/sign-in.ts` (browser sign-in), `src/youtube/tools/*-configs.ts` (tool definitions), `tests/*.test.ts` (unit tests), `build/index.js` (compiled `bin`)
+> `src/index.ts` (stdio entry), `src/http.ts` (HTTP entry), `src/server/create-server.ts` (tool/prompt registration), `src/tool-configs.ts` (tool aggregator), `src/prompt-configs.ts` (MCP prompts), `src/types.ts` (`ToolConfig`, `ToolContext`, `ToolResult`), `src/youtube/youtube-client.ts` (all Google API calls), `src/auth/channel-access.ts` (per-channel OAuth), `src/auth/sign-in.ts` (browser sign-in), `src/auth/app-access.ts` (app sign-in for HTTP), `src/youtube/tools/*-configs.ts` (tool definitions), `tests/*.test.ts` (unit tests), `build/index.js` (compiled `bin`)
 
 ---
 
@@ -57,7 +57,7 @@ verify with the best available command.
 > - Single test: `node --import tsx --test --test-name-pattern="thumbnail falls back" tests/public-channel-videos.test.ts`
 > - To mock Google, follow `fakeYouTube` in `tests/public-channel-videos.test.ts`: it replaces `request` on an `OAuth2Client`, so the real `googleapis` client and `YouTubeClient` code still run.
 > - To test a tool without Google, call its handler from `allTools` with a stub client, as `runTool` does in `tests/analytics-tools.test.ts`.
-> - `get_public_channel_videos` has full coverage. `tests/analytics-tools.test.ts` covers regressions in the demographics, geographic, retention, and weekday code. `tests/auth.test.ts` covers sign-in and channel selection. `tests/comment-tools.test.ts` covers the comment tools. `tests/upload-tools.test.ts` covers the upload tools, including resumable uploads against a local HTTP server. Other tools have no unit tests.
+> - `get_public_channel_videos` has full coverage. `tests/analytics-tools.test.ts` covers regressions in the demographics, geographic, retention, and weekday code. `tests/auth.test.ts` covers sign-in and channel selection. `tests/http.test.ts` covers the HTTP server and app sign-in. `tests/comment-tools.test.ts` covers the comment tools. `tests/upload-tools.test.ts` covers the upload tools, including resumable uploads against a local HTTP server. Other tools have no unit tests.
 > - `tsconfig.json` includes only `src/`, so `npx tsc --noEmit` does not type-check `tests/`.
 >
 > **Live smoke scripts** are in the repo root (`test_all_tools.sh`, `test_health_tools.sh`, `test_video_tools.sh`). Each pipes a JSON-RPC `tools/call` message into `node build/index.js` and checks the output for `"result"` without `"isError":true`.
@@ -73,7 +73,7 @@ verify with the best available command.
 > **Config-driven tools.** Every MCP tool is a `ToolConfig` object (`name`, `description`, zod `schema`, `handler(params, context)`) exported in a per-category array from `src/youtube/tools/<category>-configs.ts`, `src/auth/tool-configs.ts`, or `src/server/info-configs.ts`.
 >
 > - `src/tool-configs.ts` spreads those arrays into `allTools`.
-> - `src/index.ts` loops over `allTools` and calls `server.registerTool`. It never registers tools by hand.
+> - `src/server/create-server.ts` loops over `allTools` and calls `server.registerTool`. It never registers tools by hand.
 > - Prompts follow the same pattern via `allPrompts` in `src/prompt-configs.ts`.
 >
 > To add a tool:
@@ -82,7 +82,7 @@ verify with the best available command.
 > 2. If you created a file, spread its array into `allTools`.
 > 3. Add any new Google API call as a method on `YouTubeClient`.
 >
-> `schema` must be a `z.object(...)`, because `index.ts` passes `schema.shape` as the input schema.
+> `schema` must be a `z.object(...)`, because `create-server.ts` passes `schema.shape` as the input schema.
 >
 > **Handler data flow (separation of concerns):**
 >
@@ -93,20 +93,22 @@ verify with the best available command.
 > 5. `src/utils/formatters/<category>.ts` analyzes the data and renders the text.
 > 6. The handler returns `{ content: [{ type: "text", text }] }`.
 >
-> Handlers catch their own errors and return `isError: true`. `index.ts` also wraps every handler as a fallback.
+> Handlers catch their own errors and return `isError: true`. `create-server.ts` also wraps every handler as a fallback.
 >
-> **Context injection.** Handlers receive `{ channels, getYouTubeClient }` from `index.ts`. `ChannelAccess` caches one `YouTubeClient` per channel.
+> **Context injection.** Handlers receive `{ channels, getYouTubeClient }` from `create-server.ts`. `ChannelAccess` caches one `YouTubeClient` per channel.
 >
 > **Auth.**
 >
-> - Each channel has one sign-in, used by every tool: `src/auth/token-<channel-ID>.json`. `npm run authorize` creates it. Tools never open a browser.
+> - Each channel has one sign-in, used by every tool: `src/auth/token-<channel-ID>.json`. `authorize_channel`, the HTTP sign-in page, or `npm run authorize` creates it, always through `ChannelAccess.authorize`.
 > - `ChannelAccess` resolves `src/auth/` against `process.cwd()`, so the server must be started from the repo root, and MCP client configs must set `cwd` to it. It rereads the token file on every call, so changes need no restart.
+> - Over HTTP, apps sign in to this server, not to Google. `AppAccess` issues their tokens and saves only hashes, in `src/auth/token-apps.json`. Any allowed app can use every channel.
+> - The HTTP server must stay on 127.0.0.1: `upload_video` reads local files. Keep app redirects limited to loopback addresses; registration is open to any web page, so that limit is what stops one from collecting a sign-in.
 > - `src/auth/credentials.json` can be a Web or Desktop OAuth client.
 > - A new Google API that needs another permission must be added to `SCOPES` in `src/auth/sign-in.ts`, and owners must authorize again.
 > - Create OAuth clients with `google.auth.OAuth2` from `googleapis`, because `googleapis` silently drops clients built by other `google-auth-library` versions.
-> - Both auth files are gitignored. Never read or commit them.
+> - All of these auth files are gitignored. Never read or commit them.
 >
-> **Stdout is the JSON-RPC channel.** Log with `console.error` only; `console.log` corrupts the protocol stream. Log `error.message` rather than raw Google API error objects, which can contain credentials.
+> **Stdout is the JSON-RPC channel over stdio.** Log with `console.error` only; `console.log` corrupts the protocol stream. Log `error.message` rather than raw Google API error objects, which can contain credentials.
 >
 > **MCP capabilities.** The SDK registers the `tools` and `prompts` capabilities itself. Do not pass `capabilities` to `McpServer`. The server implements no resources.
 >
@@ -120,7 +122,7 @@ verify with the best available command.
 >
 > **ESM imports.** Relative imports must use the `.js` extension (`./types.js`), as required by Node16 module resolution.
 >
-> **Docs drift.** The README's registration example (`server.tool`, `allToolConfigs`) and its tool list are out of date. Treat `src/index.ts` and `src/tool-configs.ts` as the source of truth.
+> **Docs drift.** The README's registration example (`server.tool`, `allToolConfigs`) and its tool list are out of date. Treat `src/server/create-server.ts` and `src/tool-configs.ts` as the source of truth.
 >
 > **Task docs.** Planned work goes in `docs/tasks/backlog/NNNN-*.md` and moves to `docs/tasks/finished/` when done.
 

@@ -42,6 +42,8 @@ export async function signIn(
     isDesktop: boolean;
     open: (url: string) => void;
     timeoutMs?: number;
+    /** Page to send the browser to afterwards, instead of a plain message. */
+    returnTo?: string;
     /** Stops waiting, for example because a newer sign-in replaced this one. */
     signal?: AbortSignal;
   }
@@ -79,6 +81,7 @@ export async function signIn(
           return;
         }
         const received = url.searchParams.get('code');
+        if (options.returnTo) res.writeHead(302, { Location: options.returnTo });
         res.end(received ? 'Approved. You can close this tab.' : 'Sign-in was cancelled.');
         if (received) resolve(received);
         else reject(new AuthenticationError('Sign-in was cancelled.'));

@@ -41,11 +41,11 @@ export class ChannelAccess {
   }
 
   /** Signs a channel in through the browser and saves it. A newer call replaces one still waiting. */
-  async authorize(open: (url: string) => void): Promise<{ id: string; title: string }> {
+  async authorize(open: (url: string) => void, returnTo?: string): Promise<{ id: string; title: string }> {
     this.signingIn?.abort();
     const current = this.signingIn = new AbortController();
     const { keys, isDesktop } = await this.loadKeys();
-    const auth = await signIn(keys, { isDesktop, open, signal: current.signal });
+    const auth = await signIn(keys, { isDesktop, open, returnTo, signal: current.signal });
     const channel = await new YouTubeClient(auth).getChannelInfo();
     await this.save(channel.id, auth.credentials.refresh_token!);
     return { id: channel.id, title: channel.snippet.title };
