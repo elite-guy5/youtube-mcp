@@ -40,6 +40,100 @@ export class YouTubeClient {
     this.youtubeAnalytics = google.youtubeAnalytics({ version: 'v2', auth });
   }
 
+  // Comment access is channel-scoped; never use this client to reply on unrelated channels.
+  async assertOwnChannel(channelId: string): Promise<void> {
+    const { data } = await this.youtube.channels.list({ part: ['id'], mine: true });
+    if (!data.items?.some(item => item.id === channelId)) {
+      throw new Error('The authenticated YouTube channel does not match the requested channel.');
+    }
+  }
+
+  async getChannelComments(channelId: string, maxResults: number, pageToken?: string) {
+    await this.assertOwnChannel(channelId);
+    const { data } = await this.youtube.commentThreads.list({
+      part: ['snippet'], allThreadsRelatedToChannelId: channelId,
+      moderationStatus: 'published', order: 'time', textFormat: 'plainText', maxResults, pageToken
+    });
+    const threads = (data.items ?? []).filter(item =>
+      item.snippet?.channelId === channelId && item.snippet?.isPublic === true &&
+      Boolean(item.id && item.snippet.videoId && item.snippet.topLevelComment?.id)
+    );
+    const comments = [];
+    for (const thread of threads) {
+      const snippet = thread.snippet!;
+      const top = snippet.topLevelComment!;
+      const authorChannelId = top.snippet?.authorChannelId?.value ?? null;
+      let ownerAlreadyReplied: boolean | null = null;
+      if (snippet.totalReplyCount === 0) {
+        ownerAlreadyReplied = false;
+      } else {
+        try {
+          ownerAlreadyReplied = await this.hasChannelReply(top.id!, channelId);
+        } catch {
+          // Unknown is not safe to treat as unanswered.
+        }
+      }
+      comments.push({
+        threadId: thread.id!, parentCommentId: top.id!, videoId: snippet.videoId!,
+        authorChannelId, publishedAt: top.snippet?.publishedAt ?? null,
+        text: top.snippet?.textDisplay ?? '',
+        canReply: snippet.canReply === true && Boolean(authorChannelId) && authorChannelId !== channelId && ownerAlreadyReplied === false,
+        ownerAlreadyReplied
+      });
+    }
+    return { channelId, comments, nextPageToken: data.nextPageToken ?? null };
+  }
+
+  private async hasChannelReply(parentId: string, channelId: string): Promise<boolean> {
+    let pageToken: string | undefined;
+    // Full pagination is important: commentThreads replies can be only a subset.
+    for (let page = 0; page < 10; page++) {
+      const { data } = await this.youtube.comments.list({
+        part: ['snippet'], parentId, textFormat: 'plainText', maxResults: 100, pageToken
+      });
+      if (data.items?.some(item => item.snippet?.authorChannelId?.value === channelId)) return true;
+      if (!data.nextPageToken) return false;
+      pageToken = data.nextPageToken;
+    }
+    throw new Error('Could not verify all existing replies; refusing to risk a duplicate.');
+  }
+
+  private readonly pendingOrAttemptedReplies = new Set<string>();
+
+  async replyToComment(params: { channelId: string; threadId: string; parentCommentId: string; text: string; publish: boolean }) {
+    const { channelId, threadId, parentCommentId, text, publish } = params;
+    await this.assertOwnChannel(channelId);
+    const { data } = await this.youtube.commentThreads.list({ part: ['snippet'], id: [threadId], textFormat: 'plainText' });
+    const thread = data.items?.find(item => item.id === threadId);
+    const snippet = thread?.snippet;
+    if (!snippet || snippet.channelId !== channelId || !snippet.videoId ||
+        snippet.isPublic !== true || snippet.canReply !== true ||
+        snippet.topLevelComment?.id !== parentCommentId) {
+      throw new Error('Comment thread is not a publicly replyable top-level comment on the authenticated channel.');
+    }
+    const authorId = snippet.topLevelComment.snippet?.authorChannelId?.value;
+    if (!authorId || authorId === channelId) throw new Error('Refusing to reply to the channel’s own or unidentified comment.');
+    if (this.pendingOrAttemptedReplies.has(parentCommentId)) {
+      throw new Error('A reply was already attempted in this process. Re-list and verify before attempting again.');
+    }
+    if (await this.hasChannelReply(parentCommentId, channelId)) throw new Error('The channel has already replied to this comment.');
+    if (!publish) return { dryRun: true, channelId, threadId, parentCommentId, text };
+
+    // Set synchronously before the write, so concurrent calls cannot both send.
+    if (this.pendingOrAttemptedReplies.has(parentCommentId)) throw new Error('A reply was already attempted; re-list before another attempt.');
+    this.pendingOrAttemptedReplies.add(parentCommentId);
+    try {
+      const { data: reply } = await this.youtube.comments.insert({
+        part: ['snippet'], requestBody: { snippet: { parentId: parentCommentId, textOriginal: text } }
+      }, { retry: false });
+      if (!reply.id) throw new Error('No reply ID returned.');
+      return { dryRun: false, channelId, threadId, parentCommentId, replyId: reply.id };
+    } catch {
+      // Insert is not idempotent. Never retry an uncertain result automatically.
+      throw new Error('Reply submission failed or its outcome is uncertain. Re-list the thread and check for an existing reply before any retry.');
+    }
+  }
+
   // YouTube Data API methods
   async getChannelInfo(): Promise<ChannelInfo> {
     try {

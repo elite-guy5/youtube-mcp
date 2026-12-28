@@ -6,6 +6,7 @@ import { discoveryTools } from './youtube/tools/discovery-configs.js';
 import { engagementTools } from './youtube/tools/engagement-configs.js';
 import { healthTools } from './youtube/tools/health-configs.js';
 import { performanceTools } from './youtube/tools/performance-configs.js';
+import { commentTools } from './youtube/tools/comment-configs.js';
 import { publicChannelTools } from './youtube/tools/public-channel-configs.js';
 
 export const allTools = [
@@ -17,6 +18,7 @@ export const allTools = [
   ...discoveryTools,
   ...performanceTools,
   ...engagementTools,
+  ...commentTools,
   ...publicChannelTools,
 ];
 

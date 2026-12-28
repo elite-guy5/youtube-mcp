@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from 'zod';
-import { AuthManager } from './auth/auth-manager.js';
+import { AuthManager, createCommentAuthManager } from './auth/auth-manager.js';
 import { AuthenticationError } from './auth/types.js';
 import { allTools } from './tool-configs.js';
 import { allPrompts } from './prompt-configs.js';
@@ -15,6 +15,17 @@ const server = new McpServer({
 
 // Initialize auth manager
 const authManager = new AuthManager();
+const commentAuthManager = createCommentAuthManager();
+
+// No background sign-in or writes; comments use their own explicitly authorized credential.
+let commentClientCache: { auth: Awaited<ReturnType<AuthManager['getAuthClient']>>; client: YouTubeClient } | null = null;
+async function getCommentClient(): Promise<YouTubeClient> {
+  const auth = await commentAuthManager.getAuthClient();
+  if (commentClientCache?.auth !== auth) {
+    commentClientCache = { auth, client: new YouTubeClient(auth) };
+  }
+  return commentClientCache.client;
+}
 
 // Cache for YouTube client
 let youtubeClientCache: YouTubeClient | null = null;
@@ -61,7 +72,8 @@ allTools.forEach((toolConfig: any) => {
         console.error(`Executing tool: ${toolConfig.name}`);
         return await toolConfig.handler(params, { 
           authManager, 
-          getYouTubeClient, 
+          getYouTubeClient,
+          getCommentClient,
           clearYouTubeClientCache 
         });
       } catch (error) {
