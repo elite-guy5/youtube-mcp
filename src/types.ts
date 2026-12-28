@@ -50,6 +50,8 @@ export interface ToolContext {
   channels: {
     list: () => Promise<string[]>;
     revoke: (channelId: string) => Promise<void>;
+    /** Signs a channel in through the browser. */
+    authorize: (open: (url: string) => void) => Promise<{ id: string; title: string }>;
   };
   /** Client signed in as this channel. The ID may be left out when only one channel is authorized. */
   getYouTubeClient: (channelId?: string) => Promise<any>;

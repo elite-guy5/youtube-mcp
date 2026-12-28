@@ -38,7 +38,15 @@ function redirectTarget(keys: OAuthClientKeys, isDesktop: boolean): URL {
  */
 export async function signIn(
   keys: OAuthClientKeys,
-  options: { isDesktop: boolean; open: (url: string) => void; timeoutMs?: number }
+  options: {
+    isDesktop: boolean;
+    open: (url: string) => void;
+    timeoutMs?: number;
+    /** Page to send the browser to afterwards, instead of a plain message. */
+    returnTo?: string;
+    /** Stops waiting, for example because a newer sign-in replaced this one. */
+    signal?: AbortSignal;
+  }
 ): Promise<Auth.OAuth2Client> {
   const target = redirectTarget(keys, options.isDesktop);
   const client = new google.auth.OAuth2({
@@ -60,6 +68,9 @@ export async function signIn(
 
     const code = await new Promise<string>((resolve, reject) => {
       timer = setTimeout(() => reject(new AuthenticationError('Sign-in timed out.')), options.timeoutMs ?? TIMEOUT_MS);
+      const stop = () => reject(new AuthenticationError('Sign-in was stopped.'));
+      if (options.signal?.aborted) return stop();
+      options.signal?.addEventListener('abort', stop, { once: true });
       server.on('request', (req, res) => {
         const url = new URL(req.url ?? '/', target.origin);
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -70,7 +81,8 @@ export async function signIn(
           return;
         }
         const received = url.searchParams.get('code');
-        res.end(received ? 'Approved. You can close this tab and return to the terminal.' : 'Sign-in was cancelled.');
+        if (options.returnTo) res.writeHead(302, { Location: options.returnTo });
+        res.end(received ? 'Approved. You can close this tab.' : 'Sign-in was cancelled.');
         if (received) resolve(received);
         else reject(new AuthenticationError('Sign-in was cancelled.'));
       });
@@ -88,9 +100,9 @@ export async function signIn(
     const { tokens } = await client.getToken({ code, codeVerifier, redirect_uri: redirectUri });
     const granted = tokens.scope?.split(' ') ?? [];
     if (SCOPES.some(scope => !granted.includes(scope))) {
-      throw new AuthenticationError('Not every YouTube permission was approved. Run the command again and tick all of them.');
+      throw new AuthenticationError('Not every YouTube permission was approved. Sign in again and tick all of them.');
     }
-    if (!tokens.refresh_token) throw new AuthenticationError('Google did not return a refresh token. Run the command again.');
+    if (!tokens.refresh_token) throw new AuthenticationError('Google did not return a refresh token. Sign in again.');
     client.setCredentials(tokens);
     return client;
   } finally {

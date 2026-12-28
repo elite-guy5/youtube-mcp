@@ -25,7 +25,7 @@ export class JobTracker {
    * A key that is already running is never started twice. The signal aborts at hardTimeoutMs.
    */
   async run(
-    options: { key: string; earlyReturnMs: number; hardTimeoutMs: number },
+    options: { key: string; earlyReturnMs: number; hardTimeoutMs: number; note?: () => string },
     work: (signal: AbortSignal) => Promise<ToolResult>
   ): Promise<ToolResult> {
     const { key, earlyReturnMs, hardTimeoutMs } = options;
@@ -53,7 +53,7 @@ export class JobTracker {
 
     let earlyTimer: NodeJS.Timeout | undefined;
     const early = new Promise<ToolResult>(resolve => {
-      earlyTimer = setTimeout(() => resolve(this.runningResult(key)), earlyReturnMs);
+      earlyTimer = setTimeout(() => resolve(this.runningResult(key, options.note?.())), earlyReturnMs);
     });
     try {
       return await Promise.race([finished, early]);
@@ -62,11 +62,14 @@ export class JobTracker {
     }
   }
 
-  private runningResult(key: string): ToolResult {
+  private runningResult(key: string, note = 'Job is still running.'): ToolResult {
     return textResult(JSON.stringify({
       status: 'running',
       job_key: key,
-      message: 'Job is still running. Call check_job_status later with this job_key.'
+      message: `${note} Call check_job_status later with this job_key.`
     }));
   }
 }
+
+/** Shared, so check_job_status can report on any tool's job. */
+export const jobs = new JobTracker();

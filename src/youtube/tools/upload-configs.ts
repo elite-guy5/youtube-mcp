@@ -1,15 +1,13 @@
 import { stat } from 'node:fs/promises';
 import { z } from 'zod';
 import type { ToolConfig, ToolContext } from '../../types.js';
-import { errorResult, jobKey, JobTracker, textResult } from '../../utils/jobs.js';
+import { errorResult, jobKey, jobs, textResult } from '../../utils/jobs.js';
 import { buildStatusUpdate, parseTags } from '../../utils/transformers/uploads.js';
 import type { YouTubeClient } from '../youtube-client.js';
 
 const EARLY_RETURN_MS = 30 * 1000;
 const HARD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
-
-const jobs = new JobTracker();
 
 const channelId = z.string().regex(/^UC[A-Za-z0-9_-]{22}$/)
   .describe('Channel ID. Call channels to list them; ask the user if there are several.');
@@ -91,7 +89,7 @@ export const uploadTools: ToolConfig[] = [
   },
   {
     name: 'check_job_status',
-    description: 'Check a long-running job, such as an upload, using the job_key returned by the call that started it. Jobs are forgotten when the server restarts.',
+    description: 'Check a long-running job, such as an upload or a channel sign-in, using the job_key returned by the call that started it. Jobs are forgotten when the server restarts.',
     category: 'uploads',
     schema: z.object({ job_key: z.string().min(1).describe('job_key returned by the original tool call') }),
     handler: async ({ job_key }) => {

@@ -68,7 +68,7 @@ function fake(options: Options = {}) {
     const tool = allTools.find(t => t.name === name);
     assert.ok(tool, `${name} is registered`);
     return tool.handler(tool.schema.parse(args), {
-      channels: { list: async () => [CHANNEL], revoke: async () => {} },
+      channels: { list: async () => [CHANNEL], revoke: async () => {}, authorize: async () => assert.fail('no sign-in expected') },
       getYouTubeClient: async id => { assert.equal(id, CHANNEL); return client; }
     });
   };

@@ -7,8 +7,9 @@
     "youtube-mcp": "./build/index.js"
   },
   "scripts": {
-    "build": "tsc && chmod 755 build/index.js",
+    "build": "tsc && chmod 755 build/index.js build/http.js",
     "dev": "tsx src/index.ts",
+    "serve": "node build/http.js",
     "authorize": "tsx src/auth/authorize.ts",
     "inspect": "npx @modelcontextprotocol/inspector tsx src/index.ts",
     "test:unit": "node --import tsx --test tests/*.test.ts",
@@ -25,11 +26,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.3.0",
     "google-auth-library": "^9.0.0",
     "googleapis": "^189.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "24.3.0",
     "tsx": "^4.0.0",
     "typescript": "5.9.2"

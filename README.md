@@ -36,21 +36,46 @@ To use this YouTube MCP server, you need to set up Google API credentials:
 5. Download the credentials as JSON
 6. Save the file as `credentials.json` in the `src/auth/` directory
 
-### 2. Authorize your channels
+### 2. Connect your apps
 
-Run this once per channel, from the repository root, and pick the channel in your browser:
+First run `npm install` and `npm run build`.
+
+**Apps with a sign-in button (T3 Code, Codex, Claude Code).** Keep the server running in the background, then add it by address and press the app's sign-in button:
 
 ```bash
-npm run authorize
+scripts/service.sh install     # macOS; starts at login. Elsewhere, keep `npm run serve` running
 ```
 
-One approval covers analytics, comments, and uploads for that channel. The sign-in is saved as `src/auth/token-<channel-ID>.json`, which is ignored by git. It lets the tools change the channel, so keep that file private.
+```
+http://127.0.0.1:8765/mcp
+```
+
+A page opens where you sign in to your YouTube channel and allow the app. Each app does this once; they all share the same channels. `scripts/service.sh status` and `scripts/service.sh uninstall` manage the background server, and its log is `~/Library/Logs/youtube-mcp.log`. After updating the code, build and run `install` again. Set `YOUTUBE_MCP_PORT` with `npm run serve` to use another port.
+
+**Claude Desktop.** Its connectors are reached from Anthropic's cloud, so they cannot use a server on your computer. Add this to `claude_desktop_config.json` instead, using the path from `which node`, then ask Claude to add a YouTube channel:
+
+```json
+{
+  "mcpServers": {
+    "youtube-mcp": {
+      "command": "sh",
+      "args": ["-c", "cd /path/to/youtube-mcp && exec /path/to/node build/index.js"]
+    }
+  }
+}
+```
+
+### 3. Add more channels
+
+With the background server running, open <http://127.0.0.1:8765/> to see, add, reconnect, and disconnect channels. Or ask in any connected app to add a YouTube channel (the `authorize_channel` tool), then pick the channel in your browser. `npm run authorize` does the same from a terminal.
+
+One approval covers analytics, comments, and uploads for that channel. The sign-in is saved as `src/auth/token-<channel-ID>.json`, which is ignored by git. It lets the tools change the channel, so keep that file private. Every allowed app can use every channel, and any program already running on your computer could sign itself in.
 
 With one channel authorized, analytics tools use it automatically. With several, pass `channelId`; the `channels` tool lists them. Use `revoke_auth` to remove a channel.
 
 **Privacy Note**: All data processing happens locally on your computer. Your credentials and analytics data never leave your machine - the server runs entirely locally and connects directly to Google's APIs from your system.
 
-### 3. Development
+### 4. Development
 
 ```bash
 # Install dependencies
@@ -112,6 +137,7 @@ interface ToolConfig<T = any> {
 ## Available Tools
 
 ### Authentication Tools
+- `authorize_channel` - Add a channel, or renew its sign-in, in the browser
 - `channels` - List the authorized channels by ID and name
 - `check_auth_status` - Check whether each channel's sign-in works
 - `revoke_auth` - Revoke access for one channel and remove its sign-in
