@@ -2,19 +2,22 @@ import { chmod, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/prom
 import path from 'node:path';
 import { Auth, google } from 'googleapis';
 import { YouTubeClient } from '../youtube/youtube-client.js';
+import { signIn } from './sign-in.js';
 import { type AuthConfig, AuthenticationError, clientKeys } from './types.js';
 
 const TOKEN_FILE = /^token-(UC[A-Za-z0-9_-]{22})\.json$/;
-const AUTHORIZE = 'The channel owner must run: npm run authorize';
+/** Told to whoever hits a missing or rejected sign-in. */
+export const AUTHORIZE = 'Sign in with the authorize_channel tool.';
 
 type Entry = { refreshToken: string; auth: Auth.OAuth2Client; client: YouTubeClient };
 
 /**
  * One Google sign-in per channel, saved as token-<channel-ID>.json and used by every tool.
- * Only `npm run authorize` creates one; tools never open a browser.
+ * Only `authorize`, which needs the owner's approval in the browser, creates one.
  */
 export class ChannelAccess {
   private readonly entries = new Map<string, Entry>();
+  private signingIn?: AbortController;
 
   constructor(private readonly dir = path.join(process.cwd(), 'src', 'auth')) {}
 
@@ -35,6 +38,17 @@ export class ChannelAccess {
 
   async getClient(channelId?: string): Promise<YouTubeClient> {
     return (await this.getEntry(await this.resolve(channelId))).client;
+  }
+
+  /** Signs a channel in through the browser and saves it. A newer call replaces one still waiting. */
+  async authorize(open: (url: string) => void): Promise<{ id: string; title: string }> {
+    this.signingIn?.abort();
+    const current = this.signingIn = new AbortController();
+    const { keys, isDesktop } = await this.loadKeys();
+    const auth = await signIn(keys, { isDesktop, open, signal: current.signal });
+    const channel = await new YouTubeClient(auth).getChannelInfo();
+    await this.save(channel.id, auth.credentials.refresh_token!);
+    return { id: channel.id, title: channel.snippet.title };
   }
 
   async save(channelId: string, refreshToken: string): Promise<void> {

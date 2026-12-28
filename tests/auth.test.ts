@@ -39,9 +39,9 @@ beforeEach(async () => {
 });
 after(async () => { server.closeAllConnections(); server.close(); await rm(dir, { recursive: true, force: true }); });
 
-test('one channel is the default; several need an ID; none names the command', async () => {
+test('one channel is the default; several need an ID; none names the tool', async () => {
   const access = new ChannelAccess(dir);
-  await assert.rejects(access.getClient(), /npm run authorize/);
+  await assert.rejects(access.getClient(), /authorize_channel/);
   await access.save(A, 'token-a');
   assert.equal(await access.resolve(), A);
   await access.save(B, 'token-b');
@@ -81,12 +81,12 @@ test('sign-ins are private files; older token files and bad IDs are ignored', as
   await assert.rejects(access.getClient('../../x'), /Invalid channel ID/);
 });
 
-test('a rejected sign-in names the command and leaks no secret', async () => {
+test('a rejected sign-in names the tool and leaks no secret', async () => {
   const access = new ChannelAccess(dir);
   await access.save(A, 'SECRET-REFRESH-TOKEN');
   answer = { status: 400, body: { error: 'invalid_grant' } };
   const error = await access.getClient(A).then(() => assert.fail(), e => e);
-  assert.match(error.message, /npm run authorize/);
+  assert.match(error.message, /authorize_channel/);
   assert.doesNotMatch(inspect(error, { depth: null }), /SECRET/);
 });
 
@@ -130,10 +130,33 @@ test('sign-in fails when cancelled, only partly approved, or timed out', async (
   await assert.rejects(signIn({ ...keys(), redirect_uris: ['https://example.com/cb'] }, { isDesktop: false, open: () => {} }), /redirect URI/);
 });
 
+test('a stopped sign-in ends at once, and a newer one replaces one still waiting', async () => {
+  const stopped = new AbortController();
+  stopped.abort();
+  await assert.rejects(signIn(keys(), { isDesktop: true, open: () => assert.fail(), signal: stopped.signal }), /stopped/);
+  const access = new ChannelAccess(dir);
+  let opened = () => {};
+  const waiting = new Promise<void>(resolve => { opened = resolve; });
+  const first = assert.rejects(access.authorize(opened), /stopped/);
+  await waiting;
+  await assert.rejects(access.authorize(url => void approve(url, q => q.delete('code'))), /cancelled/);
+  await first;
+});
+
+test('authorize_channel reports the channel, or why the sign-in failed', async () => {
+  const tool = allTools.find(t => t.name === 'authorize_channel')!;
+  const run = (authorize: () => Promise<{ id: string; title: string }>) =>
+    tool.handler({}, { channels: { list: async () => [], revoke: async () => {}, authorize }, getYouTubeClient: async () => assert.fail() });
+  assert.match((await run(async () => ({ id: A, title: 'My channel' }))).content[0].text, new RegExp(`My channel \\(${A}\\)`));
+  const failed = await run(async () => { throw new Error('Sign-in was cancelled.'); });
+  assert.equal(failed.isError, true);
+  assert.match(failed.content[0].text, /cancelled/);
+});
+
 test('analytics tools take an optional channelId and sign in as that channel', async () => {
   const seen: any[] = [];
   const context = {
-    channels: { list: async () => [A, B], revoke: async () => {} },
+    channels: { list: async () => [A, B], revoke: async () => {}, authorize: async () => assert.fail('no sign-in expected') },
     getYouTubeClient: async (id?: string) => { seen.push(id); throw new Error('stop'); }
   };
   const run = (name: string, args: object) => {
