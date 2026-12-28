@@ -1,4 +1,4 @@
-# YouTube Analytics MCP Server
+# YouTube MCP Server
 
 A Model Context Protocol (MCP) server for YouTube Analytics data access with demographics and discovery tools, plus video uploads and editing, built with a scalable config-driven architecture.
 
@@ -27,7 +27,7 @@ This MCP server follows a **config-driven architecture** that provides:
 
 ### 1. Google API Credentials
 
-To use this YouTube Analytics MCP server, you need to set up Google API credentials:
+To use this YouTube MCP server, you need to set up Google API credentials:
 
 1. Go to the [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a new project or select an existing one

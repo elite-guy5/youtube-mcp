@@ -1,7 +1,7 @@
 # PR #0003: Fix Inconsistent Error Handling
 
 ## Overview
-Standardize error handling across the YouTube Analytics MCP codebase by ensuring all API calls use retry wrappers, implementing consistent error response formats, and creating a unified error transformation system with proper error categorization.
+Standardize error handling across the YouTube MCP codebase by ensuring all API calls use retry wrappers, implementing consistent error response formats, and creating a unified error transformation system with proper error categorization.
 
 ## 🧠 Extended Thinking Analysis
 

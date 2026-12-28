@@ -9,7 +9,7 @@ import { YouTubeClient } from './youtube/youtube-client.js';
 
 // Create server instance
 const server = new McpServer({
-  name: "youtube-analytics-mcp",
+  name: "youtube-mcp",
   version: "1.0.0",
 });
 
@@ -144,7 +144,7 @@ console.error(`Total prompts registered: ${allPrompts.length}`);
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error("YouTube Analytics MCP Server running on stdio");
+  console.error("YouTube MCP Server running on stdio");
 }
 
 process.on('SIGINT', async () => {

@@ -58,7 +58,7 @@ I want you to:
 4. Check traffic sources and engagement patterns
 5. Provide actionable insights and recommendations
 
-Use the available YouTube Analytics MCP tools to gather this data and create a comprehensive report with specific metrics, trends, and strategic recommendations for improving channel performance.
+Use the available YouTube MCP tools to gather this data and create a comprehensive report with specific metrics, trends, and strategic recommendations for improving channel performance.
 
 Time period: ${period}
 Date range: ${startDate} to ${endDate}`
@@ -106,7 +106,7 @@ I want you to:
 5. Compare performance against channel averages
 6. Identify what made this video successful or what could be improved
 
-Use the YouTube Analytics MCP tools to gather comprehensive data and provide specific, actionable insights about this video's performance.
+Use the YouTube MCP tools to gather comprehensive data and provide specific, actionable insights about this video's performance.
 
 Video ID: ${video_id}
 Analysis period: ${period} (${startDate} to ${endDate})`
@@ -151,7 +151,7 @@ I want you to:
 Focus area: ${focus_area}
 Analysis period: ${startDate} to ${endDate}
 
-Use all relevant YouTube Analytics MCP tools to gather comprehensive data and create a strategic action plan for improving my ${focus_area === "overall" ? "overall channel performance" : focus_area}.`
+Use all relevant YouTube MCP tools to gather comprehensive data and create a strategic action plan for improving my ${focus_area === "overall" ? "overall channel performance" : focus_area}.`
       }]
     };
   }
