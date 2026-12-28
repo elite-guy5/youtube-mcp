@@ -28,7 +28,7 @@
 | **Lint / Typecheck** | `npx tsc --noEmit` (no linter configured) |
 | **Run** | `npm run dev` (`tsx src/index.ts`, stdio, no host/port). `npm run inspect` opens the MCP Inspector UI against the dev server. Run from the repo root (see Coding Style & Architecture) |
 
-> Install dependencies with `npm ci`. The type check and build are expected to pass with no errors. No CI workflow runs the build or tests, so run them locally.
+> Install dependencies with `npm ci`. The type check and build are expected to pass with no errors. `.github/workflows/test.yml` runs the build and unit tests on every pull request and on pushes to `main`. Run them locally before pushing.
 
 ### Required Verification Flow
 
@@ -122,7 +122,7 @@ verify with the best available command.
 >
 > **Docs drift.** The README's registration example (`server.tool`, `allToolConfigs`) and its tool list are out of date. Treat `src/index.ts` and `src/tool-configs.ts` as the source of truth.
 >
-> **Task docs.** Planned work goes in `docs/tasks/backlog/NNNN-*.md` and moves to `docs/tasks/finished/` when done. The `.claude/agents/task-planner.md` agent creates these files.
+> **Task docs.** Planned work goes in `docs/tasks/backlog/NNNN-*.md` and moves to `docs/tasks/finished/` when done.
 
 ### 🤖 Model Routing & Token Enforcement
 

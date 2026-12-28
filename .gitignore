@@ -50,9 +50,7 @@ tmp/
 *.sqlite3
 
 # --- Editors ---
-# .vscode/mcp.json is shared; everything else in .vscode is personal
-.vscode/*
-!.vscode/mcp.json
+.vscode/
 .idea/
 *.iml
 *.swp
@@ -60,7 +58,6 @@ tmp/
 *~
 
 # --- Private agent settings ---
-# .claude/agents is shared; these files are machine-local
 .claude/settings.local.json
 .claude/worktrees/
 CLAUDE.local.md
