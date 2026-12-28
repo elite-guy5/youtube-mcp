@@ -154,7 +154,7 @@ export class YouTubeClient {
       const uploaded = await resumableUpload({
         auth: this.auth, url: VIDEO_UPLOAD_URL, metadata: buildUploadResource(video), file, signal
       });
-      if (!uploaded?.id) throw new Error('YouTube returned no video ID. Check list_videos before uploading again.');
+      if (!uploaded?.id) throw new Error('YouTube returned no video ID. Check list_videos before uploading again. New uploads can take a few minutes to appear there.');
       return { id: uploaded.id };
     } finally {
       this.uploadsCache = undefined;

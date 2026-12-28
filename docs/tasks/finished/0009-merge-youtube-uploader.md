@@ -8,4 +8,4 @@ Goal: one MCP server for analytics and uploads. The Go uploader is ported to Typ
 - `googleapis` for Node has no resumable upload, unlike the Go client, so `src/youtube/resumable-upload.ts` implements it.
 - `update_video` now returns per-change outcomes under `results`, keyed by change.
 
-Not verified against the live API: that needs the owner's upload authorization and would write to a real channel.
+Verified live on 2026-12-28 with one private 24 MB clip: upload, thumbnail, subtitles, status update, and listing. YouTube showed the new video and its tags only after a delay. Not tried live: scheduling, playlists, and resuming an interrupted upload.

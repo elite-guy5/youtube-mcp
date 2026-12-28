@@ -161,7 +161,7 @@ The command saves an ignored `src/auth/token-uploads-<channel-ID>.json`. To remo
 - `update_video` - Add to a playlist, attach subtitles, set a thumbnail (2 MB at most), schedule, or change visibility, the made-for-kids setting, or the synthetic media disclosure. Changes apply immediately
 - `list_videos` - List the channel's own uploads, including unlisted and private ones, with search, filter, and paging
 
-If an upload fails, check `list_videos` before trying again, so the video is not uploaded twice.
+If an upload fails, check `list_videos` before trying again, so the video is not uploaded twice. YouTube can take a few minutes to show a new upload or its tags.
 
 ### Public Channel Tools
 - `get_public_channel_videos` - Get a public channel's top recent videos with title, thumbnail, description, and tags

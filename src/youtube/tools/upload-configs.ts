@@ -70,7 +70,7 @@ export const uploadTools: ToolConfig[] = [
   },
   {
     name: 'upload_video',
-    description: 'Upload a local video file to YouTube. Private unless status says otherwise. A long upload returns a job_key for check_job_status. If an upload fails, check list_videos before trying again, to avoid a duplicate.',
+    description: 'Upload a local video file to YouTube. Private unless status says otherwise. A long upload returns a job_key for check_job_status. If an upload fails, check list_videos before trying again, to avoid a duplicate. New uploads can take a few minutes to appear there.',
     category: 'uploads',
     schema: z.object({
       file_path: z.string().min(1).describe('Absolute path to the video file'),
@@ -122,7 +122,7 @@ export const uploadTools: ToolConfig[] = [
     schema: z.object({ job_key: z.string().min(1).describe('job_key returned by the original tool call') }),
     handler: async ({ job_key }) => {
       const job = jobs.get(job_key);
-      if (!job) return errorResult('Error: unknown job_key. The server may have restarted; check list_videos before uploading again.');
+      if (!job) return errorResult('Error: unknown job_key. The server may have restarted; check list_videos before uploading again. New uploads can take a few minutes to appear there.');
       if (job.status === 'running') return textResult('Job is still running. Check again later with the same job_key.');
       return job.result;
     }
