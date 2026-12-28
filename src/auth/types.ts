@@ -23,27 +23,11 @@ export interface OAuthClientKeys {
     return keys;
   }
   
-  export interface TokenData {
-    type: 'authorized_user';
-    client_id: string;
-    client_secret: string;
-    refresh_token: string;
-    access_token?: string;
-    expiry_date?: number;
-  }
-  
   // Error types
   export class AuthenticationError extends Error {
     constructor(message: string, public account?: string) {
       super(message);
       this.name = 'AuthenticationError';
-    }
-  }
-  
-  export class TokenExpiredError extends AuthenticationError {
-    constructor(account: string) {
-      super(`Token expired for account ${account}`, account);
-      this.name = 'TokenExpiredError';
     }
   }
   

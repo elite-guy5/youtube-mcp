@@ -9,8 +9,7 @@
   "scripts": {
     "build": "tsc && chmod 755 build/index.js",
     "dev": "tsx src/index.ts",
-    "authorize:comments": "tsx src/auth/authorize-comments.ts",
-    "authorize:uploads": "tsx src/auth/authorize-uploads.ts",
+    "authorize": "tsx src/auth/authorize.ts",
     "inspect": "npx @modelcontextprotocol/inspector tsx src/index.ts",
     "test:unit": "node --import tsx --test tests/*.test.ts",
     "test": "npm run build && ./test_all_tools.sh && npm run inspect"
@@ -25,7 +24,6 @@
     "uuid": "^11.1.1"
   },
   "dependencies": {
-    "@google-cloud/local-auth": "^2.1.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "google-auth-library": "^9.0.0",
     "googleapis": "^189.0.0",

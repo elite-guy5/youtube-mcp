@@ -84,9 +84,8 @@ function fakeYouTube(uploads: FakeVideo[], options: { channel?: any; channelItem
     calls,
     run: async (args: Record<string, unknown> = {}) => {
       const result = await tool.handler(tool.schema.parse({ channel: CHANNEL_ID, ...args }), {
-        authManager: null,
-        getYouTubeClient: async () => client,
-        clearYouTubeClientCache: () => {}
+        channels: { list: async () => [], revoke: async () => {} },
+        getYouTubeClient: async () => client
       });
       return { isError: result.isError ?? false, text: result.content[0].text };
     }

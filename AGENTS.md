@@ -10,11 +10,11 @@
 
 ### Language / Framework
 
-> TypeScript (strict, ESM, `module`/`moduleResolution: Node16`, target ES2022) on Node.js. `@modelcontextprotocol/sdk` (stdio transport), `googleapis`, `@google-cloud/local-auth`, `zod` v4. No database; OAuth state lives in local JSON files.
+> TypeScript (strict, ESM, `module`/`moduleResolution: Node16`, target ES2022) on Node.js. `@modelcontextprotocol/sdk` (stdio transport), `googleapis`, `zod` v4. No database; OAuth state lives in local JSON files.
 
 ### Key Entry Points
 
-> `src/index.ts` (server bootstrap and tool/prompt registration), `src/tool-configs.ts` (tool aggregator), `src/prompt-configs.ts` (MCP prompts), `src/types.ts` (`ToolConfig`, `ToolContext`, `ToolResult`), `src/youtube/youtube-client.ts` (all Google API calls), `src/auth/auth-manager.ts` (OAuth), `src/youtube/tools/*-configs.ts` (tool definitions), `tests/*.test.ts` (unit tests), `build/index.js` (compiled `bin`)
+> `src/index.ts` (server bootstrap and tool/prompt registration), `src/tool-configs.ts` (tool aggregator), `src/prompt-configs.ts` (MCP prompts), `src/types.ts` (`ToolConfig`, `ToolContext`, `ToolResult`), `src/youtube/youtube-client.ts` (all Google API calls), `src/auth/channel-access.ts` (per-channel OAuth), `src/auth/sign-in.ts` (browser sign-in), `src/youtube/tools/*-configs.ts` (tool definitions), `tests/*.test.ts` (unit tests), `build/index.js` (compiled `bin`)
 
 ---
 
@@ -57,13 +57,13 @@ verify with the best available command.
 > - Single test: `node --import tsx --test --test-name-pattern="thumbnail falls back" tests/public-channel-videos.test.ts`
 > - To mock Google, follow `fakeYouTube` in `tests/public-channel-videos.test.ts`: it replaces `request` on an `OAuth2Client`, so the real `googleapis` client and `YouTubeClient` code still run.
 > - To test a tool without Google, call its handler from `allTools` with a stub client, as `runTool` does in `tests/analytics-tools.test.ts`.
-> - `get_public_channel_videos` has full coverage. `tests/analytics-tools.test.ts` covers regressions in the demographics, geographic, retention, weekday, and token-logging code. `tests/comment-tools.test.ts` covers the comment tools. `tests/upload-tools.test.ts` covers the upload tools, including resumable uploads against a local HTTP server. Other tools have no unit tests.
+> - `get_public_channel_videos` has full coverage. `tests/analytics-tools.test.ts` covers regressions in the demographics, geographic, retention, and weekday code. `tests/auth.test.ts` covers sign-in and channel selection. `tests/comment-tools.test.ts` covers the comment tools. `tests/upload-tools.test.ts` covers the upload tools, including resumable uploads against a local HTTP server. Other tools have no unit tests.
 > - `tsconfig.json` includes only `src/`, so `npx tsc --noEmit` does not type-check `tests/`.
 >
 > **Live smoke scripts** are in the repo root (`test_all_tools.sh`, `test_health_tools.sh`, `test_video_tools.sh`). Each pipes a JSON-RPC `tools/call` message into `node build/index.js` and checks the output for `"result"` without `"isError":true`.
 >
 > - Tool errors come back inside `"result"` with `"isError":true`; the scripts report those as FAILED. SUCCESS does not mean the numbers are right, so read the response text.
-> - The scripts call the real Google APIs. They need a valid `src/auth/token.json` and use hardcoded 2025 date ranges. If the token cannot be refreshed, the first API call opens a browser for Google sign-in.
+> - The scripts call the real Google APIs. They need exactly one authorized channel (`npm run authorize`) and use hardcoded 2025 date ranges.
 > - Build before running them, because they execute `build/`, not `src/`.
 > - Single tool: `echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_engagement_metrics","arguments":{"startDate":"2025-01-01","endDate":"2025-01-15"}}}' | node build/index.js`
 > - For interactive checks, use `npm run inspect`.
@@ -86,7 +86,7 @@ verify with the best available command.
 >
 > **Handler data flow (separation of concerns):**
 >
-> 1. `getYouTubeClient()` returns the cached `YouTubeClient`. Comment and upload tools use `getCommentClient()` and `getUploadClient(channelId)` instead.
+> 1. `getYouTubeClient(channelId?)` returns the cached `YouTubeClient` for that channel. In `src/tool-configs.ts`, `forChannel` adds the optional `channelId` to analytics tools and binds it, so their handlers call `getYouTubeClient()`. Comment and upload tools require a channel ID and pass it themselves.
 > 2. A `YouTubeClient` method returns the raw API response. This class is the only place that calls `googleapis`.
 > 3. `src/utils/parsers/` turns analytics rows and column headers into objects.
 > 4. `src/utils/transformers/` computes derived statistics.
@@ -95,15 +95,15 @@ verify with the best available command.
 >
 > Handlers catch their own errors and return `isError: true`. `index.ts` also wraps every handler as a fallback.
 >
-> **Context injection.** Handlers receive `{ authManager, getYouTubeClient, getCommentClient, getUploadClient, listUploadChannels, clearYouTubeClientCache }` from `index.ts`, which caches a single `YouTubeClient` and clears it when an auth error occurs.
+> **Context injection.** Handlers receive `{ channels, getYouTubeClient }` from `index.ts`. `ChannelAccess` caches one `YouTubeClient` per channel.
 >
 > **Auth.**
 >
-> - `AuthManager` reads `src/auth/credentials.json` and reads/writes `src/auth/token.json`. It resolves both paths against `process.cwd()`, so the server must be started from the repo root, and MCP client configs must set `cwd` to it.
-> - Credentials can be either Web or Desktop OAuth clients.
-> - If no valid token exists, it opens the browser OAuth flow via `@google-cloud/local-auth`. It then copies the tokens into a `googleapis` `OAuth2Client`, because `googleapis` silently drops auth clients built by other `google-auth-library` versions.
-> - It refreshes access tokens within 5 minutes of expiry.
-> - Tools that write to a channel use separate opt-in tokens and never open a browser: `token-comments.json` (`npm run authorize:comments`) and one `token-uploads-<channel-ID>.json` per channel (`npm run authorize:uploads`).
+> - Each channel has one sign-in, used by every tool: `src/auth/token-<channel-ID>.json`. `npm run authorize` creates it. Tools never open a browser.
+> - `ChannelAccess` resolves `src/auth/` against `process.cwd()`, so the server must be started from the repo root, and MCP client configs must set `cwd` to it. It rereads the token file on every call, so changes need no restart.
+> - `src/auth/credentials.json` can be a Web or Desktop OAuth client.
+> - A new Google API that needs another permission must be added to `SCOPES` in `src/auth/sign-in.ts`, and owners must authorize again.
+> - Create OAuth clients with `google.auth.OAuth2` from `googleapis`, because `googleapis` silently drops clients built by other `google-auth-library` versions.
 > - Both auth files are gitignored. Never read or commit them.
 >
 > **Stdout is the JSON-RPC channel.** Log with `console.error` only; `console.log` corrupts the protocol stream. Log `error.message` rather than raw Google API error objects, which can contain credentials.

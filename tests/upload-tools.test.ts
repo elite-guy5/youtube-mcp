@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { google } from 'googleapis';
-import { createUploadAuthManager } from '../src/auth/auth-manager.js';
 import { allTools } from '../src/tool-configs.js';
 import { errorResult, jobKey, JobTracker, textResult } from '../src/utils/jobs.js';
 import { buildStatusUpdate, buildUploadResource, parseTags, selectUploads } from '../src/utils/transformers/uploads.js';
@@ -69,9 +68,8 @@ function fake(options: Options = {}) {
     const tool = allTools.find(t => t.name === name);
     assert.ok(tool, `${name} is registered`);
     return tool.handler(tool.schema.parse(args), {
-      authManager: null, clearYouTubeClientCache: () => {},
-      getYouTubeClient: async () => { throw new Error('the analytics credential must not be used'); },
-      getUploadClient: async () => client, listUploadChannels: async () => [CHANNEL]
+      channels: { list: async () => [CHANNEL], revoke: async () => {} },
+      getYouTubeClient: async id => { assert.equal(id, CHANNEL); return client; }
     });
   };
   return { calls, run, writes: () => calls.filter(c => c.method !== 'GET') };
@@ -230,11 +228,6 @@ test('equal dates sort by ID in both directions', () => {
 
 test('channels lists authorized channels by name', async () => {
   assert.deepEqual(JSON.parse((await fake().run('channels', {})).content[0].text), [{ id: CHANNEL, title: 'My Channel' }]);
-});
-
-test('missing upload authorization names the command and opens no browser', async () => {
-  await assert.rejects(createUploadAuthManager(OTHER).getAuthClient(), new RegExp(`authorize:uploads -- ${OTHER}`));
-  assert.throws(() => createUploadAuthManager('../../x'), /Invalid channel ID/);
 });
 
 test('jobs: early return, no duplicate run, and the late result is kept', async () => {

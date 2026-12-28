@@ -12,7 +12,7 @@ const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 const jobs = new JobTracker();
 
 const channelId = z.string().regex(/^UC[A-Za-z0-9_-]{22}$/)
-  .describe('Channel ID. Call channels to list the channels authorized for uploads; ask the user if there are several.');
+  .describe('Channel ID. Call channels to list them; ask the user if there are several.');
 const privacy = z.enum(['public', 'unlisted', 'private']);
 const publishAt = z.iso.datetime({ offset: true })
   .refine(value => Date.parse(value) > Date.now(), 'must be in the future');
@@ -24,8 +24,7 @@ const failure = (error: unknown) => errorResult(`Error: ${message(error)}`);
 
 /** Client for this channel, checked against the signed-in account before any read or write. */
 async function uploadClient(context: ToolContext, id: string): Promise<YouTubeClient> {
-  if (!context.getUploadClient) throw new Error('Upload client is unavailable.');
-  const client = await context.getUploadClient(id);
+  const client = await context.getYouTubeClient(id);
   await client.assertOwnChannel(id);
   return client;
 }
@@ -43,31 +42,6 @@ async function assertFile(path: string, label: string, maxBytes?: number): Promi
 }
 
 export const uploadTools: ToolConfig[] = [
-  {
-    name: 'channels',
-    description: 'List the YouTube channels authorized for uploading and editing videos.',
-    category: 'uploads',
-    schema: z.object({}),
-    handler: async (_, context) => {
-      try {
-        const ids = await context.listUploadChannels?.() ?? [];
-        if (ids.length === 0) {
-          return textResult('No channels are authorized for uploads. The owner must run: npm run authorize:uploads -- <channel-ID>');
-        }
-        const channels = await Promise.all(ids.map(async id => {
-          try {
-            const client = await uploadClient(context, id);
-            return { id, title: (await client.getChannelInfo()).snippet.title };
-          } catch (error) {
-            return { id, error: message(error) };
-          }
-        }));
-        return textResult(JSON.stringify(channels));
-      } catch (error) {
-        return failure(error);
-      }
-    }
-  },
   {
     name: 'upload_video',
     description: 'Upload a local video file to YouTube. Private unless status says otherwise. A long upload returns a job_key for check_job_status. If an upload fails, check list_videos before trying again, to avoid a duplicate. New uploads can take a few minutes to appear there.',
