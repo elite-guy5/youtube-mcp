@@ -17,6 +17,7 @@
   },
   "files": [
     "build",
+    "LICENSE",
     "THIRD_PARTY_NOTICES.md"
   ],
   "author": "dogfrogfog",
