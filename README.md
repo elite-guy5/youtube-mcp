@@ -11,7 +11,7 @@ You need Node.js 22 or later, and a Google account that manages a YouTube channe
 ### 1. Install
 
 ```bash
-git clone <this repository>
+git clone https://github.com/elite-guy5/youtube-mcp.git
 cd youtube-mcp
 npm install
 npm run build
