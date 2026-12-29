@@ -23,7 +23,7 @@
 | Task | Command |
 |------|---------|
 | **Build** | `npm run build` (`tsc` into `build/`, then `chmod 755 build/index.js`) |
-| **Test** | `npm run test:unit` (mocked API, no login needed). Live smoke test: `npm run build && ./test_all_tools.sh` (see Testing). `npm test` runs the live smoke test and then opens the MCP Inspector, which blocks |
+| **Test** | `npm run test:unit` (mocked API, no login needed). Live smoke test: `npm run build && ./scripts/test_all_tools.sh` (see Testing). `npm test` runs the live smoke test and then opens the MCP Inspector, which blocks |
 | **Format** | None configured (no Prettier or other formatter) |
 | **Lint / Typecheck** | `npx tsc --noEmit` (no linter configured) |
 | **Run** | `npm run dev` (`tsx src/index.ts`, stdio, no host/port). `npm run serve` (built HTTP server, 127.0.0.1:8765); `scripts/service.sh install` keeps it running on macOS. `npm run inspect` opens the MCP Inspector UI against the dev server. Run from the repo root (see Coding Style & Architecture) |
@@ -60,7 +60,7 @@ verify with the best available command.
 > - `get_public_channel_videos` has full coverage. `tests/analytics-tools.test.ts` covers regressions in the demographics, geographic, retention, and weekday code. `tests/auth.test.ts` covers sign-in and channel selection. `tests/http.test.ts` covers the HTTP server and app sign-in. `tests/comment-tools.test.ts` covers the comment tools. `tests/upload-tools.test.ts` covers the upload tools, including resumable uploads against a local HTTP server. Other tools have no unit tests.
 > - `tsconfig.json` includes only `src/`, so `npx tsc --noEmit` does not type-check `tests/`.
 >
-> **Live smoke scripts** are in the repo root (`test_all_tools.sh`, `test_health_tools.sh`, `test_video_tools.sh`). Each pipes a JSON-RPC `tools/call` message into `node build/index.js` and checks the output for `"result"` without `"isError":true`.
+> **Live smoke scripts** are in `scripts/` and run from the repo root (`test_all_tools.sh`, `test_health_tools.sh`, `test_video_tools.sh`). Each pipes a JSON-RPC `tools/call` message into `node build/index.js` and checks the output for `"result"` without `"isError":true`.
 >
 > - Tool errors come back inside `"result"` with `"isError":true`; the scripts report those as FAILED. SUCCESS does not mean the numbers are right, so read the response text.
 > - The scripts call the real Google APIs. They need exactly one authorized channel (`npm run authorize`) and use hardcoded 2025 date ranges.
