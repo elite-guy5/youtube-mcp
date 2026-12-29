@@ -355,3 +355,7 @@ interface ToolContext {
 ```
 
 This architecture makes the codebase more maintainable, scalable, and easier to extend while preserving all existing functionality.
+
+## License
+
+[MIT](LICENSE). This project began as [youtube-analytics-mcp](https://github.com/dogfrogfog/youtube-analytics-mcp) by Maksim Hodasevich, whose `package.json` declares it MIT. The upload tools are ported from [youtube-uploader-mcp](https://github.com/anwerj/youtube-uploader-mcp) by anwerj, also MIT; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
